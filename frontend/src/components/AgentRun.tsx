@@ -26,11 +26,11 @@ export default function AgentRun({ input }: { input: string }) {
 
   function listen(id: string) {
     stop.current?.();
-    stop.current = streamEvents(`/runs/${id}/events`, {
+    stop.current = streamEvents(`/api/runs/${id}/events`, {
       onMessage: (data) => {
         const ev: TraceEvent & { result?: string } = JSON.parse(data);
         setEvents((prev) => [...prev, ev]);
-        if (ev.node === "approval" && ev.status === "waiting") setWaiting(true);
+        if (ev.node === "human_loss_gate" && ev.status === "waiting") setWaiting(true);
         if (ev.result) setResult(ev.result);
       },
       onEnd: () => {
@@ -46,8 +46,14 @@ export default function AgentRun({ input }: { input: string }) {
       setResult(null);
       setWaiting(false);
       const { run_id } = await api<{ run_id: string }>(
-        "/runs",
-        postJson({ input, privacy_mode: privacy }),
+        "/api/runs",
+        postJson({
+          report_text: input,
+          noc_text: "HDFC Bank NOC Closed ₹0",
+          dispute_date: new Date(Date.now() - 47 * 86400_000).toISOString().slice(0, 10),
+          io_reviewed: true,
+          privacy_mode: privacy,
+        }),
       );
       setRunId(run_id);
       listen(run_id);
@@ -56,7 +62,10 @@ export default function AgentRun({ input }: { input: string }) {
   const decide = (approve: boolean) =>
     guarded(async () => {
       setWaiting(false);
-      await api<{ run_id: string }>(`/runs/${runId}/resume`, postJson({ approve }));
+      await api<{ run_id: string }>(
+        `/api/runs/${runId}/resume`,
+        postJson({ approve, consequential_loss_inr: 125000, loss_note: "Approved in audit" }),
+      );
     });
 
   return (

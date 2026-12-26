@@ -1,0 +1,269 @@
+"""PDF ingestion via pdfplumber and schema-validated document parsing via llm.py."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+
+import pdfplumber
+from pydantic import BaseModel, Field, ValidationError
+
+from app.services import llm
+from app.services.privacy import mask_pii, wrap_untrusted_doc
+
+
+class PdfExtractionError(ValueError):
+    """Raised when uploaded PDF bytes are empty, oversized, corrupt, or unreadable."""
+
+
+class Tradeline(BaseModel):
+    bureau: str = Field(min_length=1, max_length=60)
+    lender: str = Field(min_length=1, max_length=120)
+    account_mask: str = Field(min_length=1, max_length=40)
+    account_type: str = Field(default="Loan", max_length=60)
+    status: str = Field(min_length=1, max_length=60)
+    balance_inr: int = Field(ge=0)
+    dpd: int = Field(default=0, ge=0)
+    guarantor: bool = False
+    reported_date: str | None = None
+
+
+class NocRecord(BaseModel):
+    lender: str = Field(min_length=1, max_length=120)
+    account_mask: str = Field(min_length=1, max_length=40)
+    status: str = Field(min_length=1, max_length=60)
+    balance_inr: int = Field(ge=0)
+    closure_date: str | None = None
+    dpd: int = Field(default=0, ge=0)
+    guarantor_released: bool = False
+
+
+class ParsedDocuments(BaseModel):
+    report_tradelines: list[Tradeline] = Field(default_factory=list)
+    noc_records: list[NocRecord] = Field(default_factory=list)
+    tier_used: str = "mock"
+    pii_redactions: dict[str, int] = Field(default_factory=dict)
+
+
+def extract_pdf_text(file_bytes: bytes, max_mb: int = 10) -> str:
+    """Extract ordered text and tables from PDF bytes within a strict max_mb limit."""
+    if not file_bytes:
+        raise PdfExtractionError("Uploaded PDF file is empty.")
+    max_bytes = max_mb * 1024 * 1024
+    if len(file_bytes) > max_bytes:
+        raise PdfExtractionError(f"PDF exceeds maximum size of {max_mb} MB.")
+    if not file_bytes.lstrip()[:5].startswith(b"%PDF-"):
+        raise PdfExtractionError("Invalid file format: expected a valid PDF document.")
+
+    chunks: list[str] = []
+    try:
+        with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+            for page in pdf.pages:
+                text = (page.extract_text() or "").strip()
+                if text:
+                    chunks.append(text)
+                for table in page.extract_tables() or []:
+                    rows = [
+                        " | ".join((cell or "").strip() for cell in row)
+                        for row in table
+                        if any(cell and cell.strip() for cell in row)
+                    ]
+                    if rows:
+                        chunks.append("\n".join(rows))
+    except PdfExtractionError:
+        raise
+    except Exception as exc:
+        raise PdfExtractionError(f"Corrupt or unreadable PDF: {type(exc).__name__}") from exc
+
+    extracted = "\n\n".join(chunks).strip()
+    if not extracted:
+        raise PdfExtractionError("No extractable text found in PDF.")
+    return extracted
+
+
+def _deterministic_mock_parse(
+    report_text: str, noc_text: str, redactions: dict[str, int]
+) -> ParsedDocuments:
+    """Deterministic fixture parser used only when LLM_MOCK=1."""
+    lower = f"{report_text}\n{noc_text}".lower()
+    if "9104" in lower or "guarantor" in lower:
+        return ParsedDocuments(
+            report_tradelines=[
+                Tradeline(
+                    bureau="Experian",
+                    lender="Axis Bank",
+                    account_mask="XXXX9104",
+                    account_type="MSME Term Loan (Guarantor)",
+                    status="Active - Guarantor Default",
+                    balance_inr=315000,
+                    dpd=60,
+                    guarantor=True,
+                )
+            ],
+            noc_records=[
+                NocRecord(
+                    lender="Axis Bank",
+                    account_mask="XXXX9104",
+                    status="Guarantor Released",
+                    balance_inr=0,
+                    closure_date="2026-12-01",
+                    dpd=0,
+                    guarantor_released=True,
+                )
+            ],
+            tier_used="mock",
+            pii_redactions=redactions,
+        )
+    if "7730" in lower or "settled" in lower or "crif" in lower:
+        return ParsedDocuments(
+            report_tradelines=[
+                Tradeline(
+                    bureau="CRIF High Mark",
+                    lender="ICICI Bank",
+                    account_mask="XXXX7730",
+                    account_type="Credit Card",
+                    status="90+ DPD Overdue",
+                    balance_inr=18400,
+                    dpd=90,
+                ),
+                Tradeline(
+                    bureau="Equifax",
+                    lender="ICICI Bank",
+                    account_mask="XXXX7730",
+                    account_type="Credit Card",
+                    status="90+ DPD Overdue",
+                    balance_inr=18400,
+                    dpd=90,
+                ),
+                Tradeline(
+                    bureau="CIBIL",
+                    lender="ICICI Bank",
+                    account_mask="XXXX7730",
+                    account_type="Credit Card",
+                    status="Closed",
+                    balance_inr=0,
+                    dpd=0,
+                ),
+            ],
+            noc_records=[
+                NocRecord(
+                    lender="ICICI Bank",
+                    account_mask="XXXX7730",
+                    status="Closed",
+                    balance_inr=0,
+                    closure_date="2026-09-18",
+                    dpd=0,
+                )
+            ],
+            tier_used="mock",
+            pii_redactions=redactions,
+        )
+
+    # Default Day-47 HDFC Auto Loan fixture or structured fallback
+    mask_match = re.search(r"XXXX\d{4}", f"{report_text} {noc_text}")
+    mask = mask_match.group(0) if mask_match else "XXXX4821"
+    return ParsedDocuments(
+        report_tradelines=[
+            Tradeline(
+                bureau="CIBIL",
+                lender="HDFC Bank",
+                account_mask=mask,
+                account_type="Auto Loan",
+                status="Written-Off",
+                balance_inr=42800,
+                dpd=120,
+            ),
+            Tradeline(
+                bureau="Experian",
+                lender="HDFC Bank",
+                account_mask=mask,
+                account_type="Auto Loan",
+                status="Closed",
+                balance_inr=0,
+                dpd=0,
+            ),
+        ],
+        noc_records=[
+            NocRecord(
+                lender="HDFC Bank",
+                account_mask=mask,
+                status="Closed",
+                balance_inr=0,
+                closure_date="2026-10-12",
+                dpd=0,
+            )
+        ],
+        tier_used="mock",
+        pii_redactions=redactions,
+    )
+
+
+def _strip_json_fences(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    return text.strip()
+
+
+def parse_case_documents(
+    report_text: str, noc_text: str, privacy_mode: bool = False
+) -> ParsedDocuments:
+    """Mask PII (or enforce local tier in privacy mode) and extract structured tradelines/NOCs."""
+    local_only = privacy_mode or llm.env_flag("PRIVACY_MODE")
+    if local_only:
+        safe_report, r_counts = mask_pii(report_text)
+        safe_noc, n_counts = mask_pii(noc_text)
+    else:
+        safe_report, r_counts = mask_pii(report_text)
+        safe_noc, n_counts = mask_pii(noc_text)
+
+    redactions = {k: r_counts.get(k, 0) + n_counts.get(k, 0) for k in ("pan", "aadhaar", "account")}
+
+    if llm.env_flag("LLM_MOCK"):
+        return _deterministic_mock_parse(safe_report, safe_noc, redactions)
+
+    schema_hint = json.dumps(ParsedDocuments.model_json_schema())
+    system = (
+        "Extract Indian credit bureau tradelines and bank NOC/closure records as strict JSON "
+        "matching this schema. Do not compute penalty amounts or dates.\n"
+        f"Schema: {schema_hint}"
+    )
+    user = (
+        f"{wrap_untrusted_doc(safe_report, 'credit_report')}\n\n"
+        f"{wrap_untrusted_doc(safe_noc, 'bank_noc')}"
+    )
+
+    tiers = ("local",) if local_only else ("gemini", "groq", "local")
+    errors: list[str] = []
+    for tier_name in tiers:
+        for attempt in range(2):
+            prompt_msgs = [
+                {"role": "system", "content": system},
+                {
+                    "role": "user",
+                    "content": user
+                    if attempt == 0
+                    else f"{user}\nReturn ONLY valid JSON matching the schema.",
+                },
+            ]
+            try:
+                res = llm.chat(
+                    prompt_msgs,
+                    privacy_mode=local_only,
+                    tiers=(tier_name,),
+                    temperature=0,
+                )
+                parsed = ParsedDocuments.model_validate_json(_strip_json_fences(res.text))
+                parsed.tier_used = res.tier
+                parsed.pii_redactions = redactions
+                return parsed
+            except (ValidationError, json.JSONDecodeError) as exc:
+                errors.append(f"{tier_name}[{attempt}]: {type(exc).__name__}")
+                continue
+            except llm.AllTiersFailed as exc:
+                errors.append(str(exc))
+                break
+
+    raise RuntimeError(f"Document extraction failed across tiers: {'; '.join(errors)}")

@@ -1,8 +1,8 @@
-"""GET /samples returns Credit100 sample cases inside the response envelope."""
+"""GET /api/samples returns Credit100 sample cases inside the response envelope."""
 
 
 def test_samples_returns_credit100_cases(client):
-    r = client.get("/samples")
+    r = client.get("/api/samples")
     assert r.status_code == 200
     body = r.json()
     assert body["success"] is True

@@ -1,0 +1,49 @@
+{
+  "frameworks": [
+    {
+      "id": "rbi_md_13154",
+      "code": "RBI MD 13154",
+      "title": "Reserve Bank of India (Commercial Banks - Credit Information Reporting) Directions, 2025",
+      "url": "https://www.rbi.org.in/Scripts/BS_ViewMasterDirections.aspx?id=13154",
+      "summary": "Mandates 30-calendar-day dispute resolution across Credit Institutions and Credit Information Companies, with ₹100/calendar-day compensation for delay beyond 30 days."
+    },
+    {
+      "id": "rbi_md_13276",
+      "code": "RBI MD 13276",
+      "title": "Reserve Bank of India (Credit Information Companies - Internal Ombudsman) Directions, 2026 (RBI/CEPD/2025-26/386)",
+      "effective_date": "2026-01-14",
+      "url": "https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13276",
+      "summary": "Requires CICs to escalate wholly or partially rejected borrower complaints to the Internal Ombudsman before final rejection."
+    },
+    {
+      "id": "rb_ios_2026",
+      "code": "RB-IOS 2026",
+      "title": "Reserve Bank - Integrated Ombudsman Scheme, 2026",
+      "effective_date": "2026-07-01",
+      "consequential_loss_cap_inr": 3000000,
+      "harassment_cap_inr": 300000,
+      "url": "https://www.rbi.org.in/commonman/Upload/English/FAQs/PDFs/RBIOS01072026.pdf",
+      "summary": "Covers regulated Credit Information Companies and lenders; enables awards up to ₹30,00,000 for consequential loss and up to ₹3,00,000 for harassment/mental anguish."
+    },
+    {
+      "id": "rbi_pr_1042",
+      "code": "RBI PR1042",
+      "title": "RBI Press Release 2026-2027/1042 — Penalties on CICs for Delayed Dispute Compensation",
+      "published_date": "2026-08-31",
+      "url": "https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR10420EBE3665466C48FF9E4C963332649E40.PDF",
+      "total_penalty_inr": 3491800,
+      "bureau_penalties_inr": {
+        "TransUnion CIBIL": 2682800,
+        "CRIF High Mark": 689600,
+        "Equifax": 119400
+      },
+      "summary": "RBI imposed ₹34,91,800 in monetary penalties across TransUnion CIBIL, CRIF High Mark, and Equifax for failing to credit ₹100/day delayed-dispute compensation on time."
+    }
+  ],
+  "statutory_constants": {
+    "resolution_window_days": 30,
+    "daily_compensation_inr": 100,
+    "consequential_loss_cap_inr": 3000000,
+    "harassment_cap_inr": 300000
+  }
+}

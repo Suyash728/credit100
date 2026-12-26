@@ -13,7 +13,7 @@ export default function Home() {
   async function loadSample() {
     setError(null);
     try {
-      const samples = await api<Sample[]>("/samples");
+      const samples = await api<Sample[]>("/api/samples");
       if (samples[0]) setInput(samples[0].input);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

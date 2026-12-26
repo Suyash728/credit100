@@ -26,10 +26,12 @@ test("demo path: main audit flow, axe clean at each step", async ({ page }) => {
   await page.getByRole("button", { name: "Run audit" }).click();
   const approve = page.getByRole("button", { name: "Approve" });
   await expect(approve).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("complementary", { name: "Agent trace" })).toContainText("planner");
+  await expect(page.getByRole("complementary", { name: "Agent trace" })).toContainText(
+    "ingest_and_mask",
+  );
   await expectNoSeriousA11yViolations(page);
 
   await approve.click();
-  await expect(page.getByRole("status")).toContainText("action executed", { timeout: 20_000 });
+  await expect(page.getByRole("status")).toContainText("rbios_dossier_ready", { timeout: 20_000 });
   await expectNoSeriousA11yViolations(page);
 });
