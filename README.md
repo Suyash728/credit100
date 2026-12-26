@@ -37,8 +37,8 @@ Autonomous statutory credit dispute auditor for Indian borrowers. Compares credi
 
 ## Quality Evidence
 
-- **Backend tests (`pytest`):** 54 passed, **91.45%** line coverage (`COV_MIN=75`), `ruff` & `bandit` clean, `pip-audit` clean (1 unfixed transitive `pillow` `ImageMath` CVE ignored)
-- **Frontend tests:** `eslint`, `prettier`, `tsc --noEmit`, `npm audit`, and 13 Vitest tests passed; Playwright E2E + `@axe-core/playwright` WCAG 2.2 AA scan passed (0 serious/critical violations)
+- **Backend tests (`pytest`):** 59 passed, **92.12%** line coverage (`COV_MIN=75`), `ruff` & `bandit` clean, `pip-audit` clean (1 unfixed transitive `pillow` `ImageMath` CVE ignored)
+- **Frontend tests:** `eslint`, `prettier`, `tsc --noEmit`, `npm audit`, and 15 Vitest tests passed; Playwright E2E + `@axe-core/playwright` WCAG 2.2 AA scan passed (0 serious/critical violations)
 - **Lighthouse (production Next.js build):** Performance **97**, Accessibility **100**, Best Practices **96**
 - **End-to-end smoke check (`scripts/smoke_demo.sh`):** Passed (`rbios_dossier_ready`)
 
