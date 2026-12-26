@@ -328,6 +328,7 @@ export default function Home() {
                     caseId={runState.case_id ?? activeCaseId ?? "credit100"}
                     stage={runState.stage}
                     dossierMd={runState.dossier_md}
+                    rtiAnnexureMd={runState.rti_annexure_md}
                     citations={runState.citations ?? []}
                     penaltyInr={runState.penalty_inr ?? 0}
                     consequentialLossInr={runState.consequential_loss_inr ?? 0}

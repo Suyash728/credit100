@@ -58,6 +58,8 @@ class CaseState(TypedDict, total=False):
     approved: bool
     total_claim_inr: int
     resolved_contacts: dict
+    is_psu_bank: bool
+    rti_annexure_md: str | None
     dossier_md: str
     citations: list[dict]
     result: str
@@ -193,6 +195,19 @@ def diff_tradelines_node(state: CaseState) -> CaseState:
         else (tradelines[0].bureau if tradelines else "CIBIL")
     )
     contacts = directory.resolve_contacts(primary_lender, primary_bureau)
+    psu = directory.is_psu_bank(primary_lender)
+    rti_md = (
+        directory.build_psu_rti_annexure(
+            lender_name=contacts.lender.name,
+            account_mask=nocs[0].account_mask
+            if nocs
+            else (tradelines[0].account_mask if tradelines else "XXXX0000"),
+            bureau_name=contacts.bureau.full_name,
+            closure_date=nocs[0].closure_date if nocs else None,
+        )
+        if psu
+        else None
+    )
     ms = int((time.perf_counter() - t0) * 1000)
     trace.emit(
         state["run_id"],
@@ -206,6 +221,8 @@ def diff_tradelines_node(state: CaseState) -> CaseState:
         "discrepancies": [d.model_dump() for d in discrepancies],
         "bureau_matrix": [b.model_dump() for b in matrix],
         "resolved_contacts": contacts.model_dump(),
+        "is_psu_bank": psu,
+        "rti_annexure_md": rti_md,
     }
 
 

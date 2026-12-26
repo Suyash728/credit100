@@ -153,5 +153,25 @@ describe("Studio Workspace Components", () => {
     );
     expect(screen.getByText("₹1,26,700")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /RBI PR1042/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "PSU Bank RTI Annexure" })).not.toBeInTheDocument();
+  });
+
+  it("shows PSU Bank RTI Annexure tab when rtiAnnexureMd is provided", async () => {
+    render(
+      <DossierPanel
+        runId="r-2"
+        caseId="sbi_case"
+        stage="stage_2_overdue"
+        dossierMd="# RB-IOS 2026 Pack"
+        rtiAnnexureMd="# Annexure — RTI Act, 2005 Section 6(1) Application (State Bank of India)"
+        citations={[]}
+        penaltyInr={1700}
+        consequentialLossInr={0}
+        totalClaimInr={1700}
+      />,
+    );
+    const rtiTab = screen.getByRole("tab", { name: "PSU Bank RTI Annexure" });
+    await userEvent.click(rtiTab);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Section 6(1)");
   });
 });

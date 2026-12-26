@@ -133,6 +133,8 @@ export type RunState = {
   approved?: boolean;
   total_claim_inr?: number;
   resolved_contacts?: ResolvedContacts;
+  is_psu_bank?: boolean;
+  rti_annexure_md?: string | null;
   dossier_md?: string;
   citations?: Citation[];
   result?: string;
