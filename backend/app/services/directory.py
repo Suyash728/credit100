@@ -108,3 +108,47 @@ def resolve_contacts(lender_name: str, bureau_name: str) -> ContactPair:
         )
 
     return ContactPair(lender=lender_contact, bureau=bureau_contact)
+
+
+def is_psu_bank(lender_name: str) -> bool:
+    """Return True if `lender_name` matches an Indian Public Sector Bank covered by RTI Act."""
+    data = _load_directory()
+    l_norm = _norm(lender_name)
+    if not l_norm:
+        return False
+    for entry in data["lenders"]:
+        if entry.get("category") != "psu_bank":
+            continue
+        candidates = [_norm(entry["name"]), *(_norm(a) for a in entry.get("aliases", []))]
+        if any(c == l_norm or c in l_norm or l_norm in c for c in candidates):
+            return True
+    return False
+
+
+def build_psu_rti_annexure(
+    lender_name: str,
+    account_mask: str,
+    bureau_name: str,
+    closure_date: str | None = None,
+) -> str:
+    """Generate a Section 6(1) RTI Act CPIO request seeking bureau closure-update logs."""
+    closure_label = closure_date or "documented NOC closure date"
+    return (
+        f"# Annexure — RTI Act, 2005 Section 6(1) Application ({lender_name})\n\n"
+        f"**To:** The Central Public Information Officer (CPIO), {lender_name}\n"
+        "**Subject:** Request for credit-bureau closure transmission log under Section 6(1) "
+        "of the Right to Information Act, 2005\n\n"
+        "Sir/Madam,\n\n"
+        f"With reference to loan/credit account **{account_mask}** closed on **{closure_label}**, "
+        f"credit bureau **{bureau_name}** continues to reflect an erroneous status/balance. "
+        "Pursuant to Section 6(1) of the RTI Act, 2005 and RBI (Commercial Banks - Credit "
+        "Information Reporting) Directions, 2025, please furnish:\n\n"
+        "1. Exact date, batch reference number, and timestamp on which the account closure "
+        f"update for **{account_mask}** was transmitted by {lender_name} to **{bureau_name}** "
+        "and other CICs.\n"
+        "2. Copy of the acknowledgement / rejection code returned by the credit bureau(s) "
+        "for that submission.\n"
+        "3. Name and designation of the Nodal Officer responsible for resolving the pending "
+        "credit-information correction within the 30-day statutory window.\n\n"
+        "Statutory RTI application fee of ₹10 is enclosed / remitted via RTI Online Portal.\n"
+    )

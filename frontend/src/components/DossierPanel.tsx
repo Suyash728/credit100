@@ -10,6 +10,7 @@ type DossierPanelProps = {
   caseId: string;
   stage?: "stage_1_day0" | "stage_2_overdue";
   dossierMd: string;
+  rtiAnnexureMd?: string | null;
   citations: Citation[];
   penaltyInr: number;
   consequentialLossInr: number;
@@ -22,6 +23,7 @@ export default function DossierPanel({
   caseId,
   stage,
   dossierMd,
+  rtiAnnexureMd,
   citations,
   penaltyInr,
   consequentialLossInr,
@@ -30,11 +32,14 @@ export default function DossierPanel({
 }: DossierPanelProps) {
   const [copied, setCopied] = useState(false);
   const [copiedChannel, setCopiedChannel] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"dossier" | "rti">("dossier");
   const isStage1 = stage === "stage_1_day0";
+  const showRtiTab = Boolean(rtiAnnexureMd);
+  const displayedText = activeTab === "rti" && rtiAnnexureMd ? rtiAnnexureMd : dossierMd;
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(dossierMd);
+      await navigator.clipboard.writeText(displayedText);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -219,13 +224,49 @@ export default function DossierPanel({
         </div>
       )}
 
+      {showRtiTab && (
+        <div
+          role="tablist"
+          aria-label="Dossier document sections"
+          className="flex items-center gap-2 border-b border-border pb-2"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="tab-statutory-dossier"
+            aria-selected={activeTab === "dossier"}
+            onClick={() => setActiveTab("dossier")}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              activeTab === "dossier"
+                ? "bg-teal-700 text-white"
+                : "border border-border bg-card text-foreground hover:bg-muted"
+            }`}
+          >
+            Statutory Dossier
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-psu-rti"
+            aria-selected={activeTab === "rti"}
+            onClick={() => setActiveTab("rti")}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              activeTab === "rti"
+                ? "bg-teal-700 text-white"
+                : "border border-border bg-card text-foreground hover:bg-muted"
+            }`}
+          >
+            PSU Bank RTI Annexure
+          </button>
+        </div>
+      )}
+
       <pre
-        role="status"
-        aria-live="polite"
-        aria-label="Generated statutory dossier"
+        role="tabpanel"
+        aria-labelledby={showRtiTab && activeTab === "rti" ? "tab-psu-rti" : "dossier-title"}
         className="whitespace-pre-wrap rounded-md border border-border bg-background p-4 font-mono text-xs leading-relaxed text-foreground"
       >
-        {dossierMd}
+        {displayedText}
       </pre>
     </section>
   );
