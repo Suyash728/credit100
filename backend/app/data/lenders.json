@@ -1,0 +1,242 @@
+{
+  "lenders": [
+    {
+      "name": "HDFC Bank",
+      "aliases": ["hdfc", "hdfc bank ltd", "hdfc bank limited"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer (PNO), HDFC Bank Ltd — Peninsula Business Park, Lower Parel West, Mumbai 400013",
+      "grievance_url": "https://www.hdfc.bank.in/need-help/grievance-redressal",
+      "pno_email": "Pnohdfcbank@hdfc.bank.in"
+    },
+    {
+      "name": "ICICI Bank",
+      "aliases": ["icici", "icici bank ltd", "icici bank limited"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, ICICI Bank Ltd — ICICI Bank Towers, Bandra-Kurla Complex, Mumbai 400051",
+      "grievance_url": "https://nli.icici.bank.in/NewRetailWeb/complaint.htm",
+      "pno_email": null
+    },
+    {
+      "name": "Axis Bank",
+      "aliases": ["axis", "axis bank ltd", "axis bank limited"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, Axis Bank Ltd — Axis House, Worli, Mumbai 400025",
+      "grievance_url": "https://application.axis.bank.in/webforms/axis-support/index.aspx",
+      "pno_email": "email.services@axis.bank.in"
+    },
+    {
+      "name": "Kotak Mahindra Bank",
+      "aliases": ["kotak", "kotak mahindra", "kotak mahindra bank ltd"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, Kotak Mahindra Bank Ltd — 27 BKC, Bandra East, Mumbai 400051",
+      "grievance_url": "https://www.kotak.bank.in/en/customer-service/grievance-redressal.html",
+      "pno_email": null
+    },
+    {
+      "name": "IndusInd Bank",
+      "aliases": ["indusind", "indusind bank ltd"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, IndusInd Bank Ltd — Solitaire Corporate Park, Andheri East, Mumbai 400093",
+      "grievance_url": "https://www.indusind.com/in/en/personal/grievance-redressal.html",
+      "pno_email": null
+    },
+    {
+      "name": "Yes Bank",
+      "aliases": ["yes", "yes bank ltd"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, Yes Bank Ltd — YES BANK House, Santacruz East, Mumbai 400055",
+      "grievance_url": "https://www.yesbank.in/customer-care/grievance-redressal",
+      "pno_email": null
+    },
+    {
+      "name": "IDFC First Bank",
+      "aliases": ["idfc", "idfc first", "idfc first bank ltd"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, IDFC First Bank Ltd — Naman Chambers, BKC, Mumbai 400051",
+      "grievance_url": "https://www.idfcfirstbank.com/customer-care/grievance-redressal",
+      "pno_email": null
+    },
+    {
+      "name": "Federal Bank",
+      "aliases": ["federal", "federal bank ltd"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, Federal Bank Ltd — Aluva, Ernakulam, Kerala 683101",
+      "grievance_url": "https://www.federal.bank.in/grievance-redressal-general-banking",
+      "pno_email": null
+    },
+    {
+      "name": "Bandhan Bank",
+      "aliases": ["bandhan", "bandhan bank ltd"],
+      "category": "private_bank",
+      "nodal_channel": "Principal Nodal Officer, Bandhan Bank Ltd — Salt Lake Sector V, Kolkata 700091",
+      "grievance_url": "https://bandhan.bank.in/grievance-redressal",
+      "pno_email": null
+    },
+    {
+      "name": "AU Small Finance Bank",
+      "aliases": ["au bank", "au small finance bank", "au sfb"],
+      "category": "sfb",
+      "nodal_channel": "Principal Nodal Officer, AU Small Finance Bank Ltd — Jaipur 302015",
+      "grievance_url": "https://www.au.bank.in/support/contact-us/raise-complaint",
+      "pno_email": null
+    },
+    {
+      "name": "State Bank of India",
+      "aliases": ["sbi", "state bank", "state bank of india"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO (Customer Service), State Bank of India — Corporate Centre, Nariman Point, Mumbai 400021",
+      "grievance_url": "https://sbi.bank.in/web/customer-care/grievance-redressal-and-escalation-mechanism",
+      "pno_email": null
+    },
+    {
+      "name": "Punjab National Bank",
+      "aliases": ["pnb", "punjab national bank"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Punjab National Bank — Customer Care Centre, Sector 32, Gurugram 122001",
+      "grievance_url": "https://pnb.bank.in/Lodge-Complaint.html",
+      "pno_email": "pno@pnb.bank.in"
+    },
+    {
+      "name": "Bank of Baroda",
+      "aliases": ["bob", "bank of baroda"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Bank of Baroda — Head Office, Baroda Bhavan, Alkapuri, Vadodara 390007",
+      "grievance_url": "https://bankofbaroda.bank.in/contact-us/redressal-of-complaints",
+      "pno_email": null
+    },
+    {
+      "name": "Canara Bank",
+      "aliases": ["canara", "canara bank"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Canara Bank — Head Office, J C Road, Bengaluru 560002",
+      "grievance_url": "https://crmcpgrs.canarabank.bank.in",
+      "pno_email": null
+    },
+    {
+      "name": "Union Bank of India",
+      "aliases": ["union bank", "union bank of india"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Union Bank of India — Union Bank Bhavan, Nariman Point, Mumbai 400021",
+      "grievance_url": "https://www.unionbankofindia.bank.in/en/common/online-grievance-redressal",
+      "pno_email": null
+    },
+    {
+      "name": "Bank of India",
+      "aliases": ["boi", "bank of india"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Bank of India — Star House, BKC, Mumbai 400051",
+      "grievance_url": "https://grievances.bankofindia.bank.in:8443/OnlineGrievance.aspx",
+      "pno_email": null
+    },
+    {
+      "name": "Indian Bank",
+      "aliases": ["indian bank"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Indian Bank — Corporate Office, Royapettah, Chennai 600014",
+      "grievance_url": "https://apps.indianbank.in/cgrc/frm_cgrs_cust_welcome_new_UA1.aspx",
+      "pno_email": null
+    },
+    {
+      "name": "Central Bank of India",
+      "aliases": ["central bank", "central bank of india", "cbi"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Central Bank of India — Chandermukhi, Nariman Point, Mumbai 400021",
+      "grievance_url": "https://centralbank.bank.in/en/customer_care",
+      "pno_email": null
+    },
+    {
+      "name": "Indian Overseas Bank",
+      "aliases": ["iob", "indian overseas bank"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Indian Overseas Bank — Central Office, Anna Salai, Chennai 600002",
+      "grievance_url": "https://www.iob.bank.in/en/grievances-redressal-mechanism",
+      "pno_email": null
+    },
+    {
+      "name": "UCO Bank",
+      "aliases": ["uco", "uco bank"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, UCO Bank — Head Office, B T M Sarani, Kolkata 700001",
+      "grievance_url": "https://spgrs.ucoonline.bank.in/",
+      "pno_email": null
+    },
+    {
+      "name": "Bank of Maharashtra",
+      "aliases": ["bom", "bank of maharashtra"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Bank of Maharashtra — Lokmangal, Shivajinagar, Pune 411005",
+      "grievance_url": "https://bankofmaharashtra.bank.in/spgrs/index.html",
+      "pno_email": null
+    },
+    {
+      "name": "Punjab & Sind Bank",
+      "aliases": ["psb", "punjab & sind bank", "punjab and sind bank"],
+      "category": "psu_bank",
+      "nodal_channel": "Principal Nodal Officer / CPIO, Punjab & Sind Bank — Rajendra Place, New Delhi 110008",
+      "grievance_url": "https://punjabandsind.bank.in/content/recomp",
+      "pno_email": null
+    },
+    {
+      "name": "Bajaj Finance",
+      "aliases": ["bajaj finserv", "bajaj finance", "bajaj finance ltd"],
+      "category": "nbfc",
+      "nodal_channel": "Principal Nodal Officer, Bajaj Finance Ltd — Viman Nagar, Pune 411014",
+      "grievance_url": "https://www.bajajfinserv.in/grievance-redressal",
+      "pno_email": null
+    },
+    {
+      "name": "Tata Capital",
+      "aliases": ["tata capital", "tata capital limited"],
+      "category": "nbfc",
+      "nodal_channel": "Principal Nodal Officer, Tata Capital Ltd — Peninsula Business Park, Lower Parel, Mumbai 400013",
+      "grievance_url": "https://www.tatacapital.com/contact-us/customer-grievance-redressal.html",
+      "pno_email": null
+    },
+    {
+      "name": "HDB Financial Services",
+      "aliases": ["hdb", "hdb financial", "hdb financial services"],
+      "category": "nbfc",
+      "nodal_channel": "Principal Nodal Officer, HDB Financial Services Ltd — Zenith House, Mahalaxmi, Mumbai 400034",
+      "grievance_url": "https://www.hdbfs.com/grievance-redressal",
+      "pno_email": null
+    }
+  ],
+  "bureaus": [
+    {
+      "name": "CIBIL",
+      "aliases": ["cibil", "transunion cibil"],
+      "full_name": "TransUnion CIBIL Limited",
+      "portal_url": "https://www.cibil.com/contact",
+      "nodal_email": "nodalofficer@transunion.com",
+      "pno_email": "pnooffice@transunion.com",
+      "io_channel": "TransUnion CIBIL Internal Ombudsman escalation via Registered Office (Prabhadevi, Mumbai 400013) / Consumer Grievance Redressal Policy (RBI/CEPD/2025-26/386)"
+    },
+    {
+      "name": "Experian",
+      "aliases": ["experian", "experian india"],
+      "full_name": "Experian Credit Information Company of India Pvt. Ltd.",
+      "portal_url": "https://www.experian.in/consumer/consumer-services/",
+      "nodal_email": "nodal.officer.india@experian.com",
+      "pno_email": "principalnodalofficer.india@experian.com",
+      "io_channel": "Experian India Internal Ombudsman escalation (Equinox Business Park, Kurla, Mumbai 400070) under RBI/CEPD/2025-26/386"
+    },
+    {
+      "name": "CRIF High Mark",
+      "aliases": ["crif", "crif high mark", "high mark"],
+      "full_name": "CRIF High Mark Credit Information Services Pvt. Ltd.",
+      "portal_url": "https://cir.crifhighmark.com/free-credit-report/freeflow",
+      "nodal_email": "nodalofficer@crifhighmark.com",
+      "pno_email": "principalnodalofficer@crifhighmark.com",
+      "io_channel": "CRIF High Mark Internal Ombudsman escalation (Balewadi, Pune 411045) under RBI/CEPD/2025-26/386"
+    },
+    {
+      "name": "Equifax",
+      "aliases": ["equifax", "equifax india"],
+      "full_name": "Equifax Credit Information Services Pvt. Ltd.",
+      "portal_url": "https://www.equifax.co.in/support/consumer-grievance-redressal/",
+      "nodal_email": "ecissupport@equifax.com",
+      "pno_email": "pno@equifax.com",
+      "io_channel": "Equifax India Internal Ombudsman escalation (Solitaire Corporate Park, Andheri East, Mumbai 400093) under RBI/CEPD/2025-26/386"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, Download, ExternalLink } from "lucide-react";
 import { API } from "@/lib/api";
-import type { Citation } from "@/lib/types";
+import type { Citation, ResolvedContacts } from "@/lib/types";
 
 type DossierPanelProps = {
   runId: string;
@@ -14,6 +14,7 @@ type DossierPanelProps = {
   penaltyInr: number;
   consequentialLossInr: number;
   totalClaimInr: number;
+  resolvedContacts?: ResolvedContacts;
 };
 
 export default function DossierPanel({
@@ -25,8 +26,10 @@ export default function DossierPanel({
   penaltyInr,
   consequentialLossInr,
   totalClaimInr,
+  resolvedContacts,
 }: DossierPanelProps) {
   const [copied, setCopied] = useState(false);
+  const [copiedChannel, setCopiedChannel] = useState<string | null>(null);
   const isStage1 = stage === "stage_1_day0";
 
   async function handleCopy() {
@@ -36,6 +39,16 @@ export default function DossierPanel({
       setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
+    }
+  }
+
+  async function handleCopyText(key: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedChannel(key);
+      setTimeout(() => setCopiedChannel(null), 1500);
+    } catch {
+      setCopiedChannel(null);
     }
   }
 
@@ -110,6 +123,78 @@ export default function DossierPanel({
             <div className="text-slate-600">Total Claim Value</div>
             <div className="mt-0.5 text-sm font-bold text-teal-800">
               ₹{totalClaimInr.toLocaleString("en-IN")}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {resolvedContacts && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-md border border-border bg-background p-3.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-foreground">
+                Lender Nodal Officer · {resolvedContacts.lender.name}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCopyText(
+                    "lender",
+                    `${resolvedContacts.lender.nodal_channel} (${resolvedContacts.lender.grievance_url})`,
+                  )
+                }
+                className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-medium text-foreground hover:bg-muted"
+              >
+                {copiedChannel === "lender" ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <p className="mt-1.5 text-slate-600">{resolvedContacts.lender.nodal_channel}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px]">
+              <a
+                href={resolvedContacts.lender.grievance_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-teal-800 underline"
+              >
+                <span>Grievance Portal</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+              {resolvedContacts.lender.pno_email && (
+                <span className="text-slate-700">{resolvedContacts.lender.pno_email}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-md border border-border bg-background p-3.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-foreground">
+                CIC Internal Ombudsman · {resolvedContacts.bureau.full_name}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCopyText(
+                    "bureau",
+                    `${resolvedContacts.bureau.io_channel} | PNO: ${resolvedContacts.bureau.pno_email} | ${resolvedContacts.bureau.portal_url}`,
+                  )
+                }
+                className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-medium text-foreground hover:bg-muted"
+              >
+                {copiedChannel === "bureau" ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <p className="mt-1.5 text-slate-600">{resolvedContacts.bureau.io_channel}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px]">
+              <a
+                href={resolvedContacts.bureau.portal_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-teal-800 underline"
+              >
+                <span>CIC Portal</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+              <span className="text-slate-700">{resolvedContacts.bureau.pno_email}</span>
             </div>
           </div>
         </div>
