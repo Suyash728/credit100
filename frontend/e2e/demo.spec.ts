@@ -61,8 +61,19 @@ test("full Day-47 RB-IOS enforcement and Day-12 initial notice flows, axe clean"
   await expect(page.getByRole("link", { name: /RBI PR1042/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /RBI MD 13276/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Download Markdown/ })).toBeVisible();
+  await expect(page.getByText("Lender Nodal Officer · HDFC Bank")).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "dossier.png") });
   await expectNoSeriousA11yViolations(page);
+
+  // Open CMS Filing Guide drawer and verify 1-click copy + axe clean
+  await page.getByRole("button", { name: "CMS Filing Guide" }).click();
+  const cmsDrawer = page.getByRole("dialog", { name: "RB-IOS 2026 CMS Filing Guide" });
+  await expect(cmsDrawer).toBeVisible();
+  await page.getByRole("button", { name: "Copy Statutory Claim ₹" }).click();
+  await expect(cmsDrawer).toContainText("Copied");
+  await expectNoSeriousA11yViolations(page);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(cmsDrawer).toBeHidden();
 
   // Beat 5: Switch to Day-12 Guarantor Error -> skips modal, emits Initial Parallel Notice
   await page.getByRole("button", { name: "New Audit" }).click();
