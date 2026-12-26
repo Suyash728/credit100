@@ -120,7 +120,7 @@ def _deterministic_mock_parse(
             report_tradelines=[
                 Tradeline(
                     bureau="CRIF High Mark",
-                    lender="ICICI Bank",
+                    lender="State Bank of India",
                     account_mask="XXXX7730",
                     account_type="Credit Card",
                     status="90+ DPD Overdue",
@@ -129,7 +129,7 @@ def _deterministic_mock_parse(
                 ),
                 Tradeline(
                     bureau="Equifax",
-                    lender="ICICI Bank",
+                    lender="State Bank of India",
                     account_mask="XXXX7730",
                     account_type="Credit Card",
                     status="90+ DPD Overdue",
@@ -138,7 +138,7 @@ def _deterministic_mock_parse(
                 ),
                 Tradeline(
                     bureau="CIBIL",
-                    lender="ICICI Bank",
+                    lender="State Bank of India",
                     account_mask="XXXX7730",
                     account_type="Credit Card",
                     status="Closed",
@@ -148,7 +148,7 @@ def _deterministic_mock_parse(
             ],
             noc_records=[
                 NocRecord(
-                    lender="ICICI Bank",
+                    lender="State Bank of India",
                     account_mask="XXXX7730",
                     status="Closed",
                     balance_inr=0,
@@ -204,6 +204,10 @@ def _strip_json_fences(raw: str) -> str:
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        return text[start : end + 1].strip()
     return text.strip()
 
 

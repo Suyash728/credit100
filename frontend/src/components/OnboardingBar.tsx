@@ -38,7 +38,7 @@ const SAMPLE_METRICS: Record<
   day68_settled_card: {
     badge: "Breach · 38 days overdue",
     breach: true,
-    metric: "CRIF & Equifax 90+ DPD vs Closed ₹0",
+    metric: "SBI Card · CRIF & Equifax 90+ DPD vs Closed ₹0",
     penalty: "₹3,800 accrued",
   },
 };

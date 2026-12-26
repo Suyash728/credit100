@@ -8,6 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env.local")
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 load_dotenv()
 
 from fastapi import FastAPI, Request  # noqa: E402
