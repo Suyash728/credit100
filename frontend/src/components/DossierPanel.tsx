@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Download, ExternalLink } from "lucide-react";
+import { Check, ClipboardList, Copy, Download, ExternalLink } from "lucide-react";
+import CmsWalkthrough from "@/components/CmsWalkthrough";
 import { API } from "@/lib/api";
-import type { Citation, ResolvedContacts } from "@/lib/types";
+import type { Citation, Discrepancy, ResolvedContacts } from "@/lib/types";
 
 type DossierPanelProps = {
   runId: string;
@@ -15,6 +16,11 @@ type DossierPanelProps = {
   penaltyInr: number;
   consequentialLossInr: number;
   totalClaimInr: number;
+  disputeDate?: string | null;
+  daysElapsed?: number;
+  overdueDays?: number;
+  ioGateStatus?: string;
+  discrepancies?: Discrepancy[];
   resolvedContacts?: ResolvedContacts;
 };
 
@@ -28,10 +34,16 @@ export default function DossierPanel({
   penaltyInr,
   consequentialLossInr,
   totalClaimInr,
+  disputeDate,
+  daysElapsed,
+  overdueDays,
+  ioGateStatus,
+  discrepancies,
   resolvedContacts,
 }: DossierPanelProps) {
   const [copied, setCopied] = useState(false);
   const [copiedChannel, setCopiedChannel] = useState<string | null>(null);
+  const [cmsOpen, setCmsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"dossier" | "rti">("dossier");
   const isStage1 = stage === "stage_1_day0";
   const showRtiTab = Boolean(rtiAnnexureMd);
@@ -87,6 +99,16 @@ export default function DossierPanel({
         </div>
 
         <div className="flex items-center gap-2">
+          {!isStage1 && (
+            <button
+              type="button"
+              onClick={() => setCmsOpen(true)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-teal-700 bg-teal-50 px-3 text-xs font-semibold text-teal-900 hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>CMS Filing Guide</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopy}
@@ -268,6 +290,21 @@ export default function DossierPanel({
       >
         {displayedText}
       </pre>
+
+      <CmsWalkthrough
+        open={cmsOpen}
+        onClose={() => setCmsOpen(false)}
+        caseId={caseId}
+        disputeDate={disputeDate}
+        daysElapsed={daysElapsed}
+        overdueDays={overdueDays}
+        penaltyInr={penaltyInr}
+        consequentialLossInr={consequentialLossInr}
+        totalClaimInr={totalClaimInr}
+        ioGateStatus={ioGateStatus}
+        resolvedContacts={resolvedContacts}
+        discrepancies={discrepancies}
+      />
     </section>
   );
 }

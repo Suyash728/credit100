@@ -174,4 +174,29 @@ describe("Studio Workspace Components", () => {
     await userEvent.click(rtiTab);
     expect(screen.getByRole("tabpanel")).toHaveTextContent("Section 6(1)");
   });
+
+  it("opens CMS Filing Guide drawer and copies mapped field values", async () => {
+    render(
+      <DossierPanel
+        runId="r-3"
+        caseId="day47_auto_loan"
+        stage="stage_2_overdue"
+        dossierMd="# RB-IOS 2026 Pack"
+        citations={[]}
+        penaltyInr={1700}
+        consequentialLossInr={125000}
+        totalClaimInr={126700}
+        disputeDate="2026-11-09"
+        daysElapsed={47}
+        overdueDays={17}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "CMS Filing Guide" }));
+    const dialog = screen.getByRole("dialog", { name: "RB-IOS 2026 CMS Filing Guide" });
+    expect(dialog).toHaveTextContent("₹1,26,700");
+    await userEvent.click(screen.getByRole("button", { name: "Copy Statutory Claim ₹" }));
+    expect(dialog).toHaveTextContent("Copied");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "RB-IOS 2026 CMS Filing Guide" })).toBeNull();
+  });
 });

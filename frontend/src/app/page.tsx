@@ -333,6 +333,11 @@ export default function Home() {
                     penaltyInr={runState.penalty_inr ?? 0}
                     consequentialLossInr={runState.consequential_loss_inr ?? 0}
                     totalClaimInr={runState.total_claim_inr ?? 0}
+                    disputeDate={runState.dispute_opened_date}
+                    daysElapsed={runState.days_elapsed}
+                    overdueDays={runState.overdue_days}
+                    ioGateStatus={runState.io_gate_status}
+                    discrepancies={runState.discrepancies}
                     resolvedContacts={runState.resolved_contacts}
                   />
                 )}
