@@ -16,3 +16,10 @@ export const postJson = (body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
+
+export async function apiForm<T>(path: string, formData: FormData): Promise<T> {
+  const res = await fetch(`${API}${path}`, { method: "POST", body: formData });
+  const body = (await res.json()) as Envelope<T>;
+  if (!body.success || body.data === null) throw new Error(body.error ?? `HTTP ${res.status}`);
+  return body.data;
+}
