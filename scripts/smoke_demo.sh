@@ -19,7 +19,7 @@ echo "== resume with consequential loss"
 curl -fsS -X POST "$API/api/runs/$RID/resume" -H 'content-type: application/json' \
   -d '{"approve":true,"consequential_loss_inr":125000,"loss_note":"Home loan delayed"}'
 echo
-for _ in $(seq 1 30); do
+for _ in $(seq 1 90); do
   R=$(curl -fsS "$API/api/runs/$RID" | jq -r '.data.state.result // empty'); [[ -n "$R" ]] && break; sleep 1
 done
 echo "result=$R"
