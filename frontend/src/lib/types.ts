@@ -85,6 +85,30 @@ export type InterruptPayload = {
   max_harassment_inr: number;
 };
 
+export type LenderContact = {
+  name: string;
+  category: string;
+  nodal_channel: string;
+  grievance_url: string;
+  pno_email?: string | null;
+  matched: boolean;
+};
+
+export type BureauContact = {
+  name: string;
+  full_name: string;
+  portal_url: string;
+  nodal_email: string;
+  pno_email: string;
+  io_channel: string;
+  matched: boolean;
+};
+
+export type ResolvedContacts = {
+  lender: LenderContact;
+  bureau: BureauContact;
+};
+
 export type RunState = {
   run_id?: string;
   case_id?: string;
@@ -108,6 +132,7 @@ export type RunState = {
   loss_note?: string;
   approved?: boolean;
   total_claim_inr?: number;
+  resolved_contacts?: ResolvedContacts;
   dossier_md?: string;
   citations?: Citation[];
   result?: string;

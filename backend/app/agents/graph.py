@@ -15,7 +15,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field, ValidationError
 
-from app.services import diff, extract, ledger, llm, privacy, trace
+from app.services import diff, directory, extract, ledger, llm, privacy, trace
 
 _RULES_PATH = Path(__file__).resolve().parents[1] / "data" / "rbi_rules.json"
 
@@ -57,6 +57,7 @@ class CaseState(TypedDict, total=False):
     loss_note: str
     approved: bool
     total_claim_inr: int
+    resolved_contacts: dict
     dossier_md: str
     citations: list[dict]
     result: str
@@ -183,6 +184,15 @@ def diff_tradelines_node(state: CaseState) -> CaseState:
     nocs = [extract.NocRecord(**n) for n in state.get("noc_records", [])]
     discrepancies = diff.diff_tradelines(tradelines, nocs)
     matrix = diff.build_bureau_matrix(tradelines, nocs)
+    primary_lender = (
+        nocs[0].lender if nocs else (tradelines[0].lender if tradelines else "Regulated Lender")
+    )
+    primary_bureau = (
+        discrepancies[0].bureau
+        if discrepancies
+        else (tradelines[0].bureau if tradelines else "CIBIL")
+    )
+    contacts = directory.resolve_contacts(primary_lender, primary_bureau)
     ms = int((time.perf_counter() - t0) * 1000)
     trace.emit(
         state["run_id"],
@@ -195,6 +205,7 @@ def diff_tradelines_node(state: CaseState) -> CaseState:
     return {
         "discrepancies": [d.model_dump() for d in discrepancies],
         "bureau_matrix": [b.model_dump() for b in matrix],
+        "resolved_contacts": contacts.model_dump(),
     }
 
 
@@ -268,6 +279,19 @@ def build_stage1_notices(state: CaseState) -> CaseState:
     llm_out, tier = _call_dossier_llm(state, "build_stage1_notices", system, user)
     diff_md = _format_discrepancies_md(state.get("discrepancies", []))
     remaining = max(0, 30 - int(state.get("days_elapsed", 0)))
+    contacts = state.get("resolved_contacts") or {}
+    lender_info = contacts.get("lender") or {}
+    bureau_info = contacts.get("bureau") or {}
+    contacts_md = ""
+    if lender_info or bureau_info:
+        contacts_md = (
+            "\n## Statutory Escalation Channels\n"
+            f"- **Lender Nodal Officer ({lender_info.get('name', 'Lender')}):** "
+            f"{lender_info.get('nodal_channel', '')} ({lender_info.get('grievance_url', '')})\n"
+            f"- **CIC Grievance / Internal Ombudsman ({bureau_info.get('full_name', 'CIC')}):** "
+            f"{bureau_info.get('io_channel', '')} — Portal: {bureau_info.get('portal_url', '')} | "
+            f"PNO: {bureau_info.get('pno_email', '')}\n"
+        )
     if llm_out is not None:
         dossier_md = (
             f"# {llm_out.title}\n\n"
@@ -275,6 +299,7 @@ def build_stage1_notices(state: CaseState) -> CaseState:
             f"{llm_out.executive_summary}\n\n"
             f"## Discrepancy Evidence\n{diff_md}\n\n"
             f"{llm_out.body_markdown}\n"
+            f"{contacts_md}"
         )
     else:
         dossier_md = (
@@ -290,6 +315,7 @@ def build_stage1_notices(state: CaseState) -> CaseState:
             "1. Update credit bureau tradeline status and balance to match enclosed Bank NOC.\n"
             "2. Preserve Day-0 dispute acknowledgement timestamp for Day-31 statutory "
             "enforcement.\n"
+            f"{contacts_md}"
         )
     citations = [f for f in rules["frameworks"] if f["id"] == "rbi_md_13154"]
     ms = int((time.perf_counter() - t0) * 1000)
@@ -477,6 +503,20 @@ def synthesize_rbios_pack(state: CaseState) -> CaseState:
         f"- **{c['code']}** — {c['title']} ({c['url']})" for c in citations
     )
 
+    contacts = state.get("resolved_contacts") or {}
+    lender_info = contacts.get("lender") or {}
+    bureau_info = contacts.get("bureau") or {}
+    contacts_block = ""
+    if lender_info or bureau_info:
+        contacts_block = (
+            "\n## Resolved Statutory Nodal & CIC Channels\n"
+            f"- **Lender Nodal Officer ({lender_info.get('name', 'Lender')}):** "
+            f"{lender_info.get('nodal_channel', '')} ({lender_info.get('grievance_url', '')})\n"
+            f"- **CIC Internal Ombudsman ({bureau_info.get('full_name', 'CIC')}):** "
+            f"{bureau_info.get('io_channel', '')} | PNO: {bureau_info.get('pno_email', '')} "
+            f"({bureau_info.get('portal_url', '')})\n"
+        )
+
     if llm_out is not None:
         dossier_md = (
             f"# {llm_out.title}\n\n"
@@ -484,6 +524,7 @@ def synthesize_rbios_pack(state: CaseState) -> CaseState:
             f"{ledger_block}\n"
             f"## Forensic Tradeline-vs-NOC Discrepancies\n{diff_md}\n\n"
             f"{llm_out.body_markdown}\n\n"
+            f"{contacts_block}\n"
             f"{citations_block}\n"
         )
     else:
@@ -498,6 +539,7 @@ def synthesize_rbios_pack(state: CaseState) -> CaseState:
             "(noting **RBI PR1042** dated 31 Aug 2026 levying ₹34,91,800 in penalties across "
             "TransUnion CIBIL, CRIF High Mark, and Equifax for delayed compensation).\n"
             f"- Adjudication of **₹{loss_inr:,}** consequential loss under **RB-IOS 2026**.\n\n"
+            f"{contacts_block}\n"
             f"{citations_block}\n"
         )
 

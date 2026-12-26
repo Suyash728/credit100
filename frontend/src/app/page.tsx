@@ -332,6 +332,7 @@ export default function Home() {
                     penaltyInr={runState.penalty_inr ?? 0}
                     consequentialLossInr={runState.consequential_loss_inr ?? 0}
                     totalClaimInr={runState.total_claim_inr ?? 0}
+                    resolvedContacts={runState.resolved_contacts}
                   />
                 )}
               </>
