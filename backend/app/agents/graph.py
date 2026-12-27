@@ -26,10 +26,7 @@ def load_rbi_rules() -> dict:
 
 
 class DossierOutput(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    executive_summary: str = Field(min_length=1, max_length=1500)
-    body_markdown: str = Field(min_length=1, max_length=12000)
-    citation_ids: list[str] = Field(default_factory=list)
+    evidence_summary: str = Field(min_length=1, max_length=1200)
 
 
 class CaseState(TypedDict, total=False):
@@ -47,6 +44,7 @@ class CaseState(TypedDict, total=False):
     dispute_opened_date: str | None
     ref_date: str
     io_reviewed: bool
+    days_remaining: int
     days_elapsed: int
     overdue_days: int
     penalty_inr: int
@@ -87,11 +85,8 @@ def _strip_json_fences(raw: str) -> str:
 
 def _call_dossier_llm(
     state: CaseState,
-    node: str,
     system: str,
     user: str,
-    *,
-    prefer_premium: bool = False,
 ) -> tuple[DossierOutput | None, str]:
     """Run a schema-validated dossier LLM call with retry-once and tier fallback."""
     local_only = bool(state.get("privacy_mode")) or llm.env_flag("PRIVACY_MODE")
@@ -102,19 +97,8 @@ def _call_dossier_llm(
         )
         return None, res.tier
 
-    if local_only:
-        attempts: list[tuple[str, str | None]] = [("local", None)]
-    elif prefer_premium:
-        attempts = [
-            ("gemini", llm.premium_model()),
-            ("groq", None),
-            ("local", None),
-        ]
-    else:
-        attempts = [("groq", None), ("gemini", None), ("local", None)]
-
-    errors: list[str] = []
-    for tier_name, model_override in attempts:
+    for tier_name in llm.tier_order(local_only):
+        model_override = llm.premium_model() if tier_name == "gemini" else None
         for retry in range(2):
             prompt = user if retry == 0 else f"{user}\nReturn ONLY valid JSON matching the schema."
             try:
@@ -126,14 +110,21 @@ def _call_dossier_llm(
                     temperature=0.1,
                 )
                 parsed = DossierOutput.model_validate_json(_strip_json_fences(res.text))
+                # Payment terms, amounts and regulatory references are assembled in Python.
+                narrative = parsed.evidence_summary
+                if re.search(
+                    r"₹|\b(?:INR|rupees?|compensat\w*|penalt\w*|pay\w*|reimburs\w*|"
+                    r"refund\w*|waiv\w*|statutor\w*|RBI|ombudsman)\b",
+                    narrative,
+                    re.IGNORECASE,
+                ):
+                    continue
                 return parsed, res.tier
-            except (ValidationError, json.JSONDecodeError) as exc:
-                errors.append(f"{tier_name}[{retry}]: {type(exc).__name__}")
+            except (ValidationError, json.JSONDecodeError):
                 continue
-            except llm.AllTiersFailed as exc:
-                errors.append(str(exc))
+            except llm.AllTiersFailed:
                 break
-    raise llm.AllTiersFailed("; ".join(errors))
+    return None, "deterministic"
 
 
 def ingest_and_mask(state: CaseState) -> CaseState:
@@ -177,6 +168,8 @@ def extract_structured(state: CaseState) -> CaseState:
         ),
     )
     return {
+        "raw_report_text": "",
+        "raw_noc_text": "",
         "report_tradelines": [t.model_dump() for t in parsed.report_tradelines],
         "noc_records": [n.model_dump() for n in parsed.noc_records],
         "pii_redactions": parsed.pii_redactions,
@@ -188,8 +181,7 @@ def diff_tradelines_node(state: CaseState) -> CaseState:
     trace.emit(state["run_id"], "diff_tradelines", "start")
     tradelines = [extract.Tradeline(**t) for t in state.get("report_tradelines", [])]
     nocs = [extract.NocRecord(**n) for n in state.get("noc_records", [])]
-    discrepancies = diff.diff_tradelines(tradelines, nocs)
-    matrix = diff.build_bureau_matrix(tradelines, nocs)
+    discrepancies, matrix = diff.audit_tradelines(tradelines, nocs)
     primary_lender = (
         nocs[0].lender if nocs else (tradelines[0].lender if tradelines else "Regulated Lender")
     )
@@ -251,6 +243,7 @@ def check_admissibility(state: CaseState) -> CaseState:
     )
     return {
         "stage": out.stage,
+        "days_remaining": out.days_remaining,
         "days_elapsed": out.days_elapsed,
         "overdue_days": out.overdue_days,
         "penalty_inr": out.penalty_inr,
@@ -277,29 +270,32 @@ def _format_discrepancies_md(discrepancies: list[dict]) -> str:
     )
 
 
+def _draft_evidence_summary(state: CaseState, purpose: str) -> tuple[DossierOutput | None, str]:
+    schema = json.dumps(DossierOutput.model_json_schema(), separators=(",", ":"))
+    system = (
+        f"For {purpose}, summarize which bureau fields disagree with bank records. "
+        "Write one or two factual sentences of plain text. "
+        "Refer to statuses and fields using the supplied evidence. "
+        "Leave out legal terms, dates and amounts. A separate section will describe "
+        "statutory delay compensation payable by the lender or bureau to the borrower. "
+        f"Return only JSON matching: {schema}"
+    )
+    # Numeric evidence already appears verbatim in the deterministic comparison table.
+    findings = [
+        {key: item[key] for key in ("bureau", "field", "report_value", "noc_value")}
+        for item in state.get("discrepancies", [])
+        if item["field"] in {"Account Status", "Guarantor Liability"}
+    ]
+    return _call_dossier_llm(state, system, json.dumps(findings))
+
+
 def build_stage1_notices(state: CaseState) -> CaseState:
     t0 = time.perf_counter()
     trace.emit(state["run_id"], "build_stage1_notices", "start")
     rules = load_rbi_rules()
-    schema = json.dumps(DossierOutput.model_json_schema())
-    system = (
-        "Draft an Initial Parallel Lender Nodal Officer & Credit Bureau Rectification Notice "
-        "grounded strictly in RBI Credit Information Reporting Directions, 2025 (RBI MD 13154). "
-        "Do NOT file an RB-IOS Ombudsman complaint because the 30-day statutory window has not "
-        f"expired yet. Return JSON matching: {schema}"
-    )
-    user = json.dumps(
-        {
-            "case_id": state.get("case_id"),
-            "days_elapsed": state.get("days_elapsed", 0),
-            "admissibility_reason": state.get("admissibility_reason"),
-            "discrepancies": state.get("discrepancies", []),
-            "citations": [f["code"] for f in rules["frameworks"][:1]],
-        }
-    )
-    llm_out, tier = _call_dossier_llm(state, "build_stage1_notices", system, user)
+    llm_out, tier = _draft_evidence_summary(state, "an initial correction notice")
     diff_md = _format_discrepancies_md(state.get("discrepancies", []))
-    remaining = max(0, 30 - int(state.get("days_elapsed", 0)))
+    remaining = state.get("days_remaining", ledger.STATUTORY_WINDOW_DAYS)
     contacts = state.get("resolved_contacts") or {}
     lender_info = contacts.get("lender") or {}
     bureau_info = contacts.get("bureau") or {}
@@ -313,32 +309,24 @@ def build_stage1_notices(state: CaseState) -> CaseState:
             f"{bureau_info.get('io_channel', '')} — Portal: {bureau_info.get('portal_url', '')} | "
             f"PNO: {bureau_info.get('pno_email', '')}\n"
         )
-    if llm_out is not None:
-        dossier_md = (
-            f"# {llm_out.title}\n\n"
-            f"> **Admissibility Gate:** {state.get('admissibility_reason')}\n\n"
-            f"{llm_out.executive_summary}\n\n"
-            f"## Discrepancy Evidence\n{diff_md}\n\n"
-            f"{llm_out.body_markdown}\n"
-            f"{contacts_md}"
-        )
-    else:
-        dossier_md = (
-            f"# Initial Parallel Notice — Lender Nodal Officer & CIC ({state.get('case_id')})\n\n"
-            f"> **RB-IOS Pre-Flight Block:** {state.get('admissibility_reason')}\n\n"
-            "## Statutory Basis\n"
-            "- **RBI MD 13154** (Credit Information Reporting Directions, 2025): "
-            "Lender and CIC must resolve this dispute within **30 calendar days** of Day 0; "
-            f"**{remaining} calendar day(s)** remain before statutory ₹100/day liability "
-            "begins.\n\n"
-            f"## Forensic Discrepancies Requiring Rectification\n{diff_md}\n\n"
-            "## Required Actions\n"
-            "1. Update credit bureau tradeline status and balance to match enclosed Bank NOC.\n"
-            "2. Preserve Day-0 dispute acknowledgement timestamp for Day-31 statutory "
-            "enforcement.\n"
-            f"{contacts_md}"
-        )
-    citations = [f for f in rules["frameworks"] if f["id"] == "rbi_md_13154"]
+    narrative = f"{llm_out.evidence_summary}\n\n" if llm_out else ""
+    dossier_md = (
+        "# Initial Parallel Notice — Lender Nodal Officer & CIC\n\n"
+        f"> **Admissibility Gate:** {state.get('admissibility_reason')}\n\n"
+        "## Statutory Basis\n"
+        "- **RBI MD 13154** and **RBI MD 12926** govern the resolution window and compensation. "
+        f"**{remaining} calendar day(s)** remain in the 30-day resolution window. "
+        "If the dispute remains unresolved after the deadline, statutory delay compensation "
+        "of ₹100 per calendar day is payable by the responsible lender and/or credit bureau "
+        "to the borrower.\n\n"
+        f"## Forensic Discrepancies Requiring Rectification\n{diff_md}\n\n"
+        f"{narrative}"
+        "## Required Actions\n"
+        "1. Correct the verified discrepancies against the enclosed bank evidence.\n"
+        "2. Preserve the initial dispute acknowledgement and timestamp.\n"
+        f"{contacts_md}"
+    )
+    citations = [f for f in rules["frameworks"] if f["id"] in {"rbi_md_13154", "rbi_md_12926"}]
     ms = int((time.perf_counter() - t0) * 1000)
     trace.emit(
         state["run_id"],
@@ -393,8 +381,9 @@ def check_internal_ombudsman(state: CaseState) -> CaseState:
         "CIC Internal Ombudsman reviewed/rejected — RB-IOS 2026 escalation ready "
         "(RBI/CEPD/2025-26/386, 14 Jan 2026)"
         if reviewed
-        else "CIC Internal Ombudsman review missing — demand mandatory IO escalation "
-        "under RBI/CEPD/2025-26/386 (14 Jan 2026)"
+        else "CIC Internal Ombudsman review missing. Ask the CIC grievance team to confirm "
+        "internal referral of any partially resolved or wholly rejected complaint under "
+        "RBI/CEPD/2025-26/386."
     )
     ms = int((time.perf_counter() - t0) * 1000)
     trace.emit(
@@ -480,48 +469,26 @@ def synthesize_rbios_pack(state: CaseState) -> CaseState:
             "result": "action cancelled",
         }
 
-    schema = json.dumps(DossierOutput.model_json_schema())
-    system = (
-        "Generate a formal RB-IOS 2026 CMS Ombudsman Complaint Pack for an Indian borrower. "
-        "Anchor strictly on the supplied deterministic ledger numbers (do not alter rupee "
-        "amounts or day counts) and cite RBI MD 13154, RBI MD 13276 (14 Jan 2026), RB-IOS 2026 "
-        "(1 Jul 2026), and RBI PR1042 (31 Aug 2026). Return JSON matching: "
-        f"{schema}"
-    )
-    user = json.dumps(
-        {
-            "case_id": state.get("case_id"),
-            "days_elapsed": state.get("days_elapsed"),
-            "overdue_days": state.get("overdue_days"),
-            "penalty_inr": state.get("penalty_inr"),
-            "consequential_loss_inr": state.get("consequential_loss_inr", 0),
-            "loss_note": state.get("loss_note", ""),
-            "total_claim_inr": state.get("total_claim_inr"),
-            "io_gate_status": state.get("io_gate_status"),
-            "discrepancies": state.get("discrepancies", []),
-        }
-    )
-    llm_out, tier = _call_dossier_llm(
-        state, "synthesize_rbios_pack", system, user, prefer_premium=True
-    )
+    llm_out, tier = _draft_evidence_summary(state, "a credit report correction complaint")
     diff_md = _format_discrepancies_md(state.get("discrepancies", []))
-    penalty_inr = int(state.get("penalty_inr", 0))
-    loss_inr = int(state.get("consequential_loss_inr", 0))
-    total_inr = int(state.get("total_claim_inr", penalty_inr + loss_inr))
-    loss_note = state.get("loss_note") or "Documented credit denial / higher borrowing cost."
+    penalty_inr = state.get("penalty_inr", 0)
+    loss_inr = state.get("consequential_loss_inr", 0)
+    total_inr = state.get("total_claim_inr", 0)
+    loss_note = state.get("loss_note", "")
+    loss_detail = f" ({loss_note})" if loss_note else ""
 
     ledger_block = (
         "## Deterministic Statutory Compensation Ledger\n"
         f"- **Days Elapsed Since Day 0:** {state.get('days_elapsed')} days\n"
         f"- **Overdue Days Past 30-Day Window:** {state.get('overdue_days')} days\n"
-        f"- **Statutory Compensation (@ ₹100/calendar day):** ₹{penalty_inr:,}\n"
-        f"- **Consequential Loss Claimed (RB-IOS Cap ₹30,00,000):** ₹{loss_inr:,} "
-        f"({loss_note})\n"
+        f"- **Statutory Compensation (@ ₹100/calendar day):** ₹{penalty_inr:,}, "
+        "payable by the responsible lender and/or credit bureau to the borrower.\n"
+        f"- **Consequential Loss Claimed (RB-IOS Cap ₹30,00,000):** ₹{loss_inr:,}{loss_detail}\n"
         f"- **Total Statutory & Consequential Claim:** **₹{total_inr:,}**\n"
         f"- **CIC Internal Ombudsman Gate:** {state.get('io_gate_status')}\n"
     )
     citations_block = "## Controlling Regulatory Citations\n" + "\n".join(
-        f"- **{c['code']}** — {c['title']} ({c['url']})" for c in citations
+        f"- **{c['code']}** — {c['title']} ({c['url']}). {c['summary']}" for c in citations
     )
 
     contacts = state.get("resolved_contacts") or {}
@@ -533,36 +500,26 @@ def synthesize_rbios_pack(state: CaseState) -> CaseState:
             "\n## Resolved Statutory Nodal & CIC Channels\n"
             f"- **Lender Nodal Officer ({lender_info.get('name', 'Lender')}):** "
             f"{lender_info.get('nodal_channel', '')} ({lender_info.get('grievance_url', '')})\n"
-            f"- **CIC Internal Ombudsman ({bureau_info.get('full_name', 'CIC')}):** "
+            f"- **CIC grievance channel ({bureau_info.get('full_name', 'CIC')}):** "
             f"{bureau_info.get('io_channel', '')} | PNO: {bureau_info.get('pno_email', '')} "
             f"({bureau_info.get('portal_url', '')})\n"
         )
 
-    if llm_out is not None:
-        dossier_md = (
-            f"# {llm_out.title}\n\n"
-            f"{llm_out.executive_summary}\n\n"
-            f"{ledger_block}\n"
-            f"## Forensic Tradeline-vs-NOC Discrepancies\n{diff_md}\n\n"
-            f"{llm_out.body_markdown}\n\n"
-            f"{contacts_block}\n"
-            f"{citations_block}\n"
-        )
-    else:
-        dossier_md = (
-            f"# RB-IOS 2026 Ombudsman CMS Complaint Pack — {state.get('case_id')}\n\n"
-            f"{ledger_block}\n"
-            f"## Forensic Tradeline-vs-NOC Discrepancies\n{diff_md}\n\n"
-            "## Precedent & Enforcement Relief Requested\n"
-            "- Immediate correction of the disputed credit bureau tradeline(s) to match the "
-            "lender's No Objection / Closure Certificate.\n"
-            f"- Mandatory credit of **₹{penalty_inr:,}** statutory delay compensation "
-            "(noting **RBI PR1042** dated 31 Aug 2026 levying ₹34,91,800 in penalties across "
-            "TransUnion CIBIL, CRIF High Mark, and Equifax for delayed compensation).\n"
-            f"- Adjudication of **₹{loss_inr:,}** consequential loss under **RB-IOS 2026**.\n\n"
-            f"{contacts_block}\n"
-            f"{citations_block}\n"
-        )
+    evidence_notes = f"## Evidence Narrative\n{llm_out.evidence_summary}\n\n" if llm_out else ""
+    dossier_md = (
+        "# RB-IOS 2026 Ombudsman CMS Complaint Pack\n\n"
+        f"## Executive Summary\nThe borrower seeks correction of the verified credit-report "
+        f"discrepancies and ₹{penalty_inr:,} in statutory delay compensation payable by the "
+        "responsible lender and/or credit bureau to the borrower.\n\n"
+        f"{ledger_block}\n"
+        f"## Forensic Tradeline-vs-NOC Discrepancies\n{diff_md}\n\n"
+        f"{evidence_notes}"
+        "## Relief Requested\n"
+        "- Correct the disputed tradeline fields using the enclosed bank evidence.\n"
+        f"- Credit ₹{penalty_inr:,} in statutory delay compensation to the borrower.\n"
+        f"- Adjudicate ₹{loss_inr:,} of documented consequential loss under RB-IOS 2026.\n\n"
+        f"{contacts_block}\n{citations_block}\n"
+    )
 
     ms = int((time.perf_counter() - t0) * 1000)
     trace.emit(
@@ -613,10 +570,15 @@ def build():
     g.add_edge("check_internal_ombudsman", "human_loss_gate")
     g.add_edge("human_loss_gate", "synthesize_rbios_pack")
     g.add_edge("synthesize_rbios_pack", END)
-    return g.compile(checkpointer=InMemorySaver())
+    return g.compile(checkpointer=_CHECKPOINTER)
 
 
+_CHECKPOINTER = InMemorySaver()
 GRAPH = build()
+
+
+def clear_checkpoint(run_id: str) -> None:
+    _CHECKPOINTER.delete_thread(run_id)
 
 
 def start(
@@ -639,7 +601,7 @@ def start(
         "dispute_opened_date": dispute_opened_date,
         "ref_date": ref_date or date.today().isoformat(),
         "io_reviewed": io_reviewed,
-        "privacy_mode": privacy_mode,
+        "privacy_mode": privacy_mode or llm.env_flag("PRIVACY_MODE"),
     }
     return GRAPH.invoke(init_state, cfg)
 

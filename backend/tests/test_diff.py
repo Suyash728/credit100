@@ -1,6 +1,8 @@
 """Unit tests for forensic tradeline-vs-NOC diff and 4-bureau divergence matrix."""
 
-from app.services.diff import build_bureau_matrix, diff_tradelines
+import pytest
+
+from app.services.diff import ALL_BUREAUS, build_bureau_matrix, diff_tradelines
 from app.services.extract import NocRecord, Tradeline
 
 
@@ -94,3 +96,43 @@ def test_diff_tradelines_flags_guarantor_attribution():
     ]
     diffs = diff_tradelines(tradelines, nocs)
     assert any(d.field == "Guarantor Liability" for d in diffs)
+
+
+@pytest.mark.parametrize("count", [1, 2, 3, 4])
+def test_matrix_preserves_coverage_and_identifies_the_actual_mismatched_account(count):
+    closed = {
+        "lender": "HDFC Bank Ltd",
+        "account_mask": "XXXX1111",
+        "status": "Closed",
+        "balance_inr": 0,
+    }
+    settled = {**closed, "account_mask": "XXXX2222", "status": "Settled"}
+    noc = NocRecord(**{**closed, "lender": "HDFC Bank"})
+    other = noc.model_copy(update={"account_mask": "XXXX2222"})
+    tradelines = [Tradeline(**closed, bureau=bureau) for bureau in ALL_BUREAUS[:count]]
+    tradelines.append(Tradeline(**settled, bureau="CIBIL"))
+    matrix = build_bureau_matrix(tradelines, [noc, other])
+    assert (matrix[0].status, matrix[0].account_mask) == ("Mismatch", "XXXX2222")
+    assert [b.status for b in matrix[1:]] == ["Matched"] * (count - 1) + ["Not uploaded"] * (
+        4 - count
+    )
+    assert [d.field for d in diff_tradelines(tradelines, [noc, other])] == ["Account Status"]
+
+
+def test_unrelated_or_ambiguous_noc_never_verifies_a_tradeline():
+    values = {
+        "lender": "HDFC Bank",
+        "account_mask": "XXXX1111",
+        "status": "Closed",
+        "balance_inr": 0,
+    }
+    row = Tradeline(**values, bureau="CIBIL")
+    noc = NocRecord(**values)
+    wrong_account = noc.model_copy(update={"account_mask": "XXXX2222"})
+    wrong_lender = noc.model_copy(update={"lender": "Axis Bank"})
+    for nocs in ([wrong_account], [wrong_lender], [noc, noc]):
+        assert diff_tradelines([row], nocs) == []
+        assert build_bureau_matrix([row], nocs)[0].status == "No matching NOC"
+    unknown_account = row.model_copy(update={"account_mask": "Unknown"})
+    unknown_noc = noc.model_copy(update={"account_mask": "Unknown"})
+    assert build_bureau_matrix([unknown_account], [unknown_noc])[0].status == "No matching NOC"

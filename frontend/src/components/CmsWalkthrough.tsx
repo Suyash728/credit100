@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Copy, ExternalLink, X } from "lucide-react";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 import type { Discrepancy, ResolvedContacts } from "@/lib/types";
 
 type CmsWalkthroughProps = {
@@ -41,14 +42,9 @@ export default function CmsWalkthrough({
 }: CmsWalkthroughProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  const [copyError, setCopyError] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(open, dialogRef, onClose);
 
   if (!open) return null;
 
@@ -96,18 +92,24 @@ export default function CmsWalkthrough({
   ];
 
   async function handleCopy(field: MappedField) {
+    setCopyError(false);
     try {
       await navigator.clipboard.writeText(field.value);
     } catch {
-      // Clipboard API may be unavailable in headless tests; keep copied indicator responsive.
+      setCopyError(true);
+      return;
     }
     setCopiedId(field.id);
     setTimeout(() => setCopiedId(null), 1500);
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40" role="presentation">
+    <div
+      className="fixed inset-x-0 bottom-0 top-14 z-50 flex justify-end bg-slate-950/40"
+      role="presentation"
+    >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cms-guide-title"
@@ -133,6 +135,7 @@ export default function CmsWalkthrough({
           </div>
           <button
             type="button"
+            data-initial-focus
             onClick={onClose}
             aria-label="Close CMS Filing Guide"
             className="rounded-md p-1 text-slate-600 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -142,6 +145,9 @@ export default function CmsWalkthrough({
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto px-6 py-4">
+          {copyError && (
+            <p role="alert">Clipboard unavailable. Select the field text to copy it.</p>
+          )}
           {fields.map((field) => {
             const isCopied = copiedId === field.id;
             return (

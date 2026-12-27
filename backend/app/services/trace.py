@@ -1,55 +1,94 @@
-"""Per-run trace bus feeding the UI 'Agent trace' panel over SSE."""
+"""Replayable per-run trace feeding the UI over SSE."""
 
 from __future__ import annotations
 
-import queue
+import asyncio
 import threading
 import time
-
-_DONE = object()
-_lock = threading.Lock()
-_runs: dict[str, dict] = {}
+from dataclasses import dataclass, field
 
 
-def open_run(run_id: str) -> None:
-    with _lock:
-        _runs[run_id] = {"q": queue.Queue(), "events": []}
+@dataclass
+class RunTrace:
+    _events: list[dict] = field(default_factory=list)
+    _closed: bool = False
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _listeners: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = field(default_factory=set)
+
+    def _wake(self) -> None:
+        for loop, ready in self._listeners:
+            loop.call_soon_threadsafe(ready.set)
+
+    def append(self, event: dict) -> None:
+        with self._lock:
+            self._events.append(event)
+            self._wake()
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            self._wake()
+
+    def events(self) -> list[dict]:
+        with self._lock:
+            return self._events.copy()
+
+    async def stream(self, cursor: int = 0):
+        loop = asyncio.get_running_loop()
+        ready = asyncio.Event()
+        listener = (loop, ready)
+        with self._lock:
+            self._listeners.add(listener)
+        try:
+            while True:
+                with self._lock:
+                    events = self._events[cursor:]
+                    closed = self._closed
+                    ready.clear()
+                for event in events:
+                    yield event
+                cursor += len(events)
+                if closed:
+                    return
+                try:
+                    await asyncio.wait_for(ready.wait(), timeout=15)
+                except TimeoutError:
+                    yield None
+        finally:
+            with self._lock:
+                self._listeners.remove(listener)
+
+
+_runs: dict[str, RunTrace] = {}
+
+
+def open_run(run_id: str) -> RunTrace:
+    run = RunTrace()
+    _runs[run_id] = run
+    return run
+
+
+def remove_run(run_id: str) -> None:
+    if run := _runs.pop(run_id, None):
+        run.close()
 
 
 def emit(
     run_id: str, node: str, status: str, tier_used: str | None = None, ms: int = 0, **extra
 ) -> None:
-    ev = {
-        "node": node,
-        "status": status,
-        "tier_used": tier_used,
-        "ms": ms,
-        "ts": time.time(),
-        **extra,
-    }
-    run = _runs.get(run_id)
-    if run is not None:
-        run["events"].append(ev)
-        run["q"].put(ev)
-
-
-def close(run_id: str) -> None:
-    run = _runs.get(run_id)
-    if run is not None:
-        run["q"].put(_DONE)
+    if run := _runs.get(run_id):
+        run.append(
+            {
+                "node": node,
+                "status": status,
+                "tier_used": tier_used,
+                "ms": ms,
+                "ts": time.time(),
+                **extra,
+            }
+        )
 
 
 def events(run_id: str) -> list[dict]:
-    return list(_runs.get(run_id, {}).get("events", []))
-
-
-def next_event(run_id: str, timeout: float = 15.0):
-    """Blocking get; returns None on timeout (send keepalive), _DONE sentinel at end."""
-    try:
-        return _runs[run_id]["q"].get(timeout=timeout)
-    except queue.Empty:
-        return None
-
-
-def is_done(ev) -> bool:
-    return ev is _DONE
+    run = _runs.get(run_id)
+    return run.events() if run else []

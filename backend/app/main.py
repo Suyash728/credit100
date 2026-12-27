@@ -51,7 +51,10 @@ SECURITY_HEADERS = {
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception:
+        response = JSONResponse(status_code=500, content=fail("internal server error"))
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
     return response

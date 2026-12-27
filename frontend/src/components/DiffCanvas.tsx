@@ -1,17 +1,14 @@
 "use client";
 
-import { Check, X } from "lucide-react";
-import type { Discrepancy, NocRecord, Tradeline } from "@/lib/types";
+import { X } from "lucide-react";
+import type { Discrepancy, Tradeline } from "@/lib/types";
 
 type DiffCanvasProps = {
   discrepancies: Discrepancy[];
   tradelines: Tradeline[];
-  nocRecords: NocRecord[];
 };
 
-export default function DiffCanvas({ discrepancies, tradelines, nocRecords }: DiffCanvasProps) {
-  const primaryMask = tradelines[0]?.account_mask ?? nocRecords[0]?.account_mask ?? null;
-
+export default function DiffCanvas({ discrepancies, tradelines }: DiffCanvasProps) {
   return (
     <section
       aria-labelledby="diff-canvas-title"
@@ -59,7 +56,9 @@ export default function DiffCanvas({ discrepancies, tradelines, nocRecords }: Di
               <tr key={`${item.bureau}-${item.field}-${idx}`}>
                 <td className="px-5 py-3 font-medium text-foreground">
                   {item.field}{" "}
-                  <span className="font-mono text-xs text-slate-600">({item.bureau})</span>
+                  <span className="font-mono text-xs text-slate-600">
+                    ({item.bureau} · {item.account_mask})
+                  </span>
                 </td>
                 <td className="px-5 py-3 font-mono text-xs font-semibold text-rose-700 tabular-nums">
                   {item.report_value}
@@ -75,27 +74,12 @@ export default function DiffCanvas({ discrepancies, tradelines, nocRecords }: Di
                 </td>
               </tr>
             ))}
-            {primaryMask && (
-              <tr>
-                <td className="px-5 py-3 font-medium text-foreground">Account Mask</td>
-                <td className="px-5 py-3 font-mono text-xs text-foreground tabular-nums">
-                  {primaryMask}
-                </td>
-                <td className="px-5 py-3 font-mono text-xs text-foreground tabular-nums">
-                  {nocRecords[0]?.account_mask ?? primaryMask}
-                </td>
-                <td className="px-5 py-3 text-right">
-                  <span className="inline-flex items-center gap-1 rounded bg-teal-50 px-2 py-0.5 font-mono text-xs font-semibold text-teal-900">
-                    <Check className="h-3 w-3" aria-hidden="true" />
-                    Matched
-                  </span>
-                </td>
-              </tr>
-            )}
-            {discrepancies.length === 0 && !primaryMask && (
+            {discrepancies.length === 0 && (
               <tr>
                 <td colSpan={4} className="px-5 py-6 text-center text-sm text-slate-600">
-                  Awaiting document extraction...
+                  {tradelines.length
+                    ? "No field discrepancies found in verified evidence pairs."
+                    : "Awaiting document extraction..."}
                 </td>
               </tr>
             )}

@@ -52,10 +52,11 @@ export function streamEvents(path: string, handlers: SseHandlers): () => void {
             return;
           }
           if (frame.data !== null) handlers.onMessage(frame.data);
+          if (ctrl.signal.aborted) return;
           cut = buffer.search(/\r?\n\r?\n/);
         }
       }
-      handlers.onEnd();
+      if (!ctrl.signal.aborted) handlers.onError(new Error("Trace stream disconnected."));
     } catch (e) {
       if (!ctrl.signal.aborted) handlers.onError(e instanceof Error ? e : new Error(String(e)));
     }

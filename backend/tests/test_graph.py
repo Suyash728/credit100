@@ -44,6 +44,10 @@ def test_graph_day47_interrupts_and_resumes_to_rbios_pack(monkeypatch):
     assert final["result"] == "rbios_dossier_ready"
     assert final["total_claim_inr"] == 126700
     assert "₹1,700" in final["dossier_md"]
+    press_releases = [item for item in final["citations"] if item.get("order_date")]
+    assert len(press_releases) == 3
+    assert {item["order_date"] for item in press_releases} == {"2026-08-31"}
+    assert {item["published_date"] for item in press_releases} == {"2026-09-04"}
     assert "RBI PR1042" in final["dossier_md"]
     assert "RBI MD 13276" in final["dossier_md"]
 
@@ -98,12 +102,7 @@ def test_graph_dossier_llm_retries_invalid_schema_and_falls_back(monkeypatch):
     monkeypatch.delenv("LLM_MOCK", raising=False)
     calls: list[tuple[tuple[str, ...] | None, str | None]] = []
     valid_dossier = json.dumps(
-        {
-            "title": "RB-IOS 2026 Statutory Complaint Pack",
-            "executive_summary": "CIBIL failed to update closed auto loan within 30 days.",
-            "body_markdown": "## Relief\nDirect CIBIL to pay ₹1,700.",
-            "citation_ids": ["rbi_md_13154", "rbi_md_13276", "rb_ios_2026", "rbi_pr_1042"],
-        }
+        {"evidence_summary": "CIBIL reports a default on a closed auto loan."}
     )
 
     def fake_chat(_messages, **kwargs):
@@ -129,5 +128,27 @@ def test_graph_dossier_llm_retries_invalid_schema_and_falls_back(monkeypatch):
     trace.open_run("run-retry")
     out = graph.synthesize_rbios_pack(state)
     assert out["result"] == "rbios_dossier_ready"
-    assert "RB-IOS 2026 Statutory Complaint Pack" in out["dossier_md"]
+    assert "CIBIL reports a default on a closed auto loan." in out["dossier_md"]
     assert len(calls) == 2
+
+
+def test_dossier_uses_deterministic_compensation_when_model_reverses_payer(monkeypatch):
+    misleading = json.dumps({"evidence_summary": "Remove the borrower penalty of ₹3,800."})
+    monkeypatch.setattr(
+        llm, "chat", lambda *_args, **_kwargs: llm.LLMResult(misleading, "local", "test", 1)
+    )
+    out = graph.synthesize_rbios_pack(
+        {
+            "run_id": "bad-narrative",
+            "approved": True,
+            "privacy_mode": True,
+            "penalty_inr": 3800,
+            "total_claim_inr": 3800,
+        }
+    )
+    assert "borrower penalty" not in out["dossier_md"]
+    assert "₹3,800" in out["dossier_md"]
+    assert (
+        "payable by the responsible lender and/or credit bureau to the borrower"
+        in out["dossier_md"]
+    )

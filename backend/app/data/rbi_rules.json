@@ -5,7 +5,14 @@
       "code": "RBI MD 13154",
       "title": "Reserve Bank of India (Commercial Banks - Credit Information Reporting) Directions, 2025",
       "url": "https://www.rbi.org.in/Scripts/BS_ViewMasterDirections.aspx?id=13154",
-      "summary": "Mandates 30-calendar-day dispute resolution across Credit Institutions and Credit Information Companies, with ₹100/calendar-day compensation for delay beyond 30 days."
+      "summary": "Sets the credit information dispute and delay compensation obligations for commercial banks."
+    },
+    {
+      "id": "rbi_md_12926",
+      "code": "RBI MD 12926",
+      "title": "Reserve Bank of India (Credit Information Companies) Directions, 2025",
+      "url": "https://rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=12926",
+      "summary": "Paragraph 41 sets out ₹100 per calendar day in compensation for eligible complaints unresolved beyond 30 calendar days, payable to the complainant."
     },
     {
       "id": "rbi_md_13276",
@@ -22,22 +29,35 @@
       "effective_date": "2026-07-01",
       "consequential_loss_cap_inr": 3000000,
       "harassment_cap_inr": 300000,
-      "url": "https://www.rbi.org.in/commonman/Upload/English/FAQs/PDFs/RBIOS01072026.pdf",
+      "url": "https://rbidocs.rbi.org.in/rdocs/content/pdfs/SCHEME16012026_A.pdf",
       "summary": "Covers regulated Credit Information Companies and lenders; enables awards up to ₹30,00,000 for consequential loss and up to ₹3,00,000 for harassment/mental anguish."
     },
     {
       "id": "rbi_pr_1042",
       "code": "RBI PR1042",
-      "title": "RBI Press Release 2026-2027/1042 — Penalties on CICs for Delayed Dispute Compensation",
-      "published_date": "2026-08-31",
+      "title": "RBI Press Release 2026-2027/1042 — TransUnion CIBIL monetary penalty",
+      "published_date": "2026-09-04",
+      "order_date": "2026-08-31",
       "url": "https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR10420EBE3665466C48FF9E4C963332649E40.PDF",
-      "total_penalty_inr": 3491800,
-      "bureau_penalties_inr": {
-        "TransUnion CIBIL": 2682800,
-        "CRIF High Mark": 689600,
-        "Equifax": 119400
-      },
-      "summary": "RBI imposed ₹34,91,800 in monetary penalties across TransUnion CIBIL, CRIF High Mark, and Equifax for failing to credit ₹100/day delayed-dispute compensation on time."
+      "summary": "RBI imposed ₹26,82,800 on TransUnion CIBIL for delayed credit of compensation to eligible complainants."
+    },
+    {
+      "id": "rbi_crif_high_mark_penalty",
+      "code": "RBI CRIF High Mark Release",
+      "title": "RBI press release on the CRIF High Mark monetary penalty",
+      "published_date": "2026-09-04",
+      "order_date": "2026-08-31",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=63521",
+      "summary": "RBI imposed ₹6,89,600 on CRIF High Mark for delayed credit of compensation to eligible complainants."
+    },
+    {
+      "id": "rbi_equifax_penalty",
+      "code": "RBI Equifax Release",
+      "title": "RBI press release on the Equifax monetary penalty",
+      "published_date": "2026-09-04",
+      "order_date": "2026-08-31",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=63523",
+      "summary": "RBI imposed ₹1,19,400 on Equifax for delayed credit of compensation to eligible complainants."
     }
   ],
   "statutory_constants": {

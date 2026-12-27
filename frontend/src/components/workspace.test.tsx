@@ -1,11 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ApprovalModal from "./ApprovalModal";
 import BureauMatrix from "./BureauMatrix";
 import DiffCanvas from "./DiffCanvas";
 import DossierPanel from "./DossierPanel";
 import PenaltyTicker from "./PenaltyTicker";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("Studio Workspace Components", () => {
   it("renders PenaltyTicker metrics and overdue breach status", () => {
@@ -16,7 +18,7 @@ describe("Studio Workspace Components", () => {
         penaltyInr={1700}
         disputeDate="2026-11-09"
         refDate="2026-12-26"
-        stage="stage_2_overdue"
+        isAdmissible
         ioGateStatus="CIC IO satisfied"
         ioReviewed
       />,
@@ -24,6 +26,13 @@ describe("Studio Workspace Components", () => {
     expect(screen.getByTestId("penalty-amount")).toHaveTextContent("₹1,700");
     expect(screen.getByText("Breach · +17 Days Overdue")).toBeInTheDocument();
     expect(screen.getByText("RB-IOS 2026 Admissible")).toBeInTheDocument();
+  });
+
+  it("shows the Day 30 deadline before delay compensation starts", () => {
+    render(<PenaltyTicker daysElapsed={30} overdueDays={0} penaltyInr={0} isAdmissible />);
+    expect(screen.getByText("Day 30 Deadline Reached")).toBeInTheDocument();
+    expect(screen.getByTestId("penalty-amount")).toHaveTextContent("₹0");
+    expect(screen.queryByText(/Breach/)).not.toBeInTheDocument();
   });
 
   it("renders BureauMatrix distinguishing Mismatch, Matched, and Not uploaded", () => {
@@ -52,7 +61,7 @@ describe("Studio Workspace Components", () => {
     expect(screen.getAllByText("Not uploaded")).toHaveLength(2);
   });
 
-  it("renders DiffCanvas discrepancy and matched account rows", () => {
+  it("renders the discrepant account in the forensic row", () => {
     render(
       <DiffCanvas
         discrepancies={[
@@ -78,21 +87,11 @@ describe("Studio Workspace Components", () => {
             guarantor: false,
           },
         ]}
-        nocRecords={[
-          {
-            lender: "HDFC Bank",
-            account_mask: "XXXX4821",
-            status: "Closed",
-            balance_inr: 0,
-            dpd: 0,
-            guarantor_released: false,
-          },
-        ]}
       />,
     );
     expect(screen.getByText("1 Mismatch Found")).toBeInTheDocument();
     expect(screen.getByText("Written-Off")).toBeInTheDocument();
-    expect(screen.getByText("Matched")).toBeInTheDocument();
+    expect(screen.getByText("(CIBIL · XXXX4821)")).toBeInTheDocument();
   });
 
   it("validates RB-IOS ₹30,00,000 cap in ApprovalModal and submits valid loss", async () => {
@@ -126,15 +125,13 @@ describe("Studio Workspace Components", () => {
     );
     expect(onConfirm).toHaveBeenCalledWith({
       consequentialLossInr: 125000,
-      lossNote:
-        "Home loan application delayed due to erroneous Written-Off status on closed account.",
+      lossNote: "",
     });
   });
 
   it("renders DossierPanel with RBI citations and claim summary", () => {
     render(
       <DossierPanel
-        runId="r-1"
         caseId="day47_auto_loan"
         stage="stage_2_overdue"
         dossierMd="# RB-IOS 2026 Pack"
@@ -159,7 +156,6 @@ describe("Studio Workspace Components", () => {
   it("shows PSU Bank RTI Annexure tab when rtiAnnexureMd is provided", async () => {
     render(
       <DossierPanel
-        runId="r-2"
         caseId="sbi_case"
         stage="stage_2_overdue"
         dossierMd="# RB-IOS 2026 Pack"
@@ -171,14 +167,17 @@ describe("Studio Workspace Components", () => {
       />,
     );
     const rtiTab = screen.getByRole("tab", { name: "PSU Bank RTI Annexure" });
-    await userEvent.click(rtiTab);
+    await userEvent.tab();
+    screen.getByRole("tab", { name: "Statutory Dossier" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(rtiTab).toHaveFocus();
+    expect(rtiTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toHaveTextContent("Section 6(1)");
   });
 
   it("opens CMS Filing Guide drawer and copies mapped field values", async () => {
     render(
       <DossierPanel
-        runId="r-3"
         caseId="day47_auto_loan"
         stage="stage_2_overdue"
         dossierMd="# RB-IOS 2026 Pack"
@@ -191,12 +190,16 @@ describe("Studio Workspace Components", () => {
         overdueDays={17}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "CMS Filing Guide" }));
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "CMS Filing Guide" });
+    await user.click(button);
     const dialog = screen.getByRole("dialog", { name: "RB-IOS 2026 CMS Filing Guide" });
     expect(dialog).toHaveTextContent("₹1,26,700");
-    await userEvent.click(screen.getByRole("button", { name: "Copy Statutory Claim ₹" }));
+    await user.click(screen.getByRole("button", { name: "Copy Statutory Claim ₹" }));
+    expect(await navigator.clipboard.readText()).toContain("₹1,26,700");
     expect(dialog).toHaveTextContent("Copied");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "RB-IOS 2026 CMS Filing Guide" })).toBeNull();
+    expect(button).toHaveFocus();
   });
 });

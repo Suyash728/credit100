@@ -9,7 +9,7 @@ import OnboardingBar from "@/components/OnboardingBar";
 import PenaltyTicker from "@/components/PenaltyTicker";
 import TopBar from "@/components/TopBar";
 import TracePanel from "@/components/TracePanel";
-import { api, apiForm, postJson } from "@/lib/api";
+import { api, apiForm, postJson, type Envelope } from "@/lib/api";
 import { streamEvents } from "@/lib/sse";
 import type { HealthStatus, RunSnapshot, RunState, SampleCase, TraceEvent } from "@/lib/types";
 
@@ -31,29 +31,33 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
 
   const stopStreamRef = useRef<(() => void) | null>(null);
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sessionRef = useRef(0);
+  const eventCountRef = useRef(0);
+  const submittingRef = useRef(false);
 
   const clearTimers = useCallback(() => {
     stopStreamRef.current?.();
     stopStreamRef.current = null;
     if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
+      clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
     }
   }, []);
 
-  const loadHealthAndSamples = useCallback(async () => {
+  const loadHealthAndSamples = useCallback(async (signal?: AbortSignal) => {
     try {
       const [health, sampleList] = await Promise.all([
-        api<HealthStatus>("/health"),
-        api<SampleCase[]>("/api/samples"),
+        api<HealthStatus>("/health", { signal }),
+        api<SampleCase[]>("/api/samples", { signal }),
       ]);
+      if (signal?.aborted) return;
       setBackendOnline(health.status === "up");
       setEnvPrivacyForced(health.privacy_mode);
-      if (health.privacy_mode) setPrivacyMode(true);
       setSamples(sampleList);
       setError(null);
     } catch (e) {
+      if (signal?.aborted) return;
       setBackendOnline(false);
       setError(
         e instanceof Error
@@ -61,173 +65,133 @@ export default function Home() {
           : "Backend API unreachable.",
       );
     } finally {
-      setLoadingSamples(false);
+      if (!signal?.aborted) setLoadingSamples(false);
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const [health, sampleList] = await Promise.all([
-          api<HealthStatus>("/health"),
-          api<SampleCase[]>("/api/samples"),
-        ]);
-        if (!active) return;
-        setBackendOnline(health.status === "up");
-        setEnvPrivacyForced(health.privacy_mode);
-        if (health.privacy_mode) setPrivacyMode(true);
-        setSamples(sampleList);
-        setError(null);
-      } catch (e) {
-        if (!active) return;
-        setBackendOnline(false);
-        setError(
-          e instanceof Error
-            ? `Backend API unreachable (${e.message}). Start the FastAPI server and retry.`
-            : "Backend API unreachable.",
-        );
-      } finally {
-        if (active) setLoadingSamples(false);
-      }
-    })();
-    return () => {
-      active = false;
-      clearTimers();
-    };
+  const invalidateRun = useCallback(() => {
+    sessionRef.current++;
+    clearTimers();
   }, [clearTimers]);
 
-  const syncRunSnapshot = useCallback(
-    async (id: string) => {
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) void loadHealthAndSamples(controller.signal);
+    });
+    return () => {
+      controller.abort();
+      invalidateRun();
+    };
+  }, [invalidateRun, loadHealthAndSamples]);
+
+  function setSubmitting(value: boolean) {
+    submittingRef.current = value;
+    setIsSubmitting(value);
+  }
+
+  function pollRun(id: string, session: number) {
+    if (session !== sessionRef.current) return;
+    const poll = async () => {
       try {
         const snap = await api<RunSnapshot>(`/api/runs/${id}`);
+        if (session !== sessionRef.current) return;
+        eventCountRef.current = snap.events.length;
         setEvents(snap.events);
         setRunState(snap.state);
-        if (snap.interrupted) {
-          setWaitingApproval(true);
-          setModalOpen(true);
-          setIsSubmitting(false);
-          clearTimers();
-        } else if (snap.state.result) {
-          setWaitingApproval(false);
-          setModalOpen(false);
-          setIsSubmitting(false);
-          clearTimers();
+        const last = snap.events.at(-1);
+        if (snap.interrupted || snap.state.result || last?.status === "error") {
+          setWaitingApproval(snap.interrupted);
+          setModalOpen(snap.interrupted);
+          setSubmitting(false);
+          if (last?.status === "error") setError(last.error ?? "Audit run failed.");
+          return;
         }
+        pollTimerRef.current = setTimeout(() => void poll(), 500);
       } catch (e) {
+        if (session !== sessionRef.current) return;
         setError(e instanceof Error ? e.message : String(e));
-        setIsSubmitting(false);
-        clearTimers();
+        setSubmitting(false);
       }
-    },
-    [clearTimers],
-  );
+    };
+    clearTimers();
+    void poll();
+  }
 
-  const startPollingFallback = useCallback(
-    (id: string) => {
-      if (pollTimerRef.current) return;
-      void syncRunSnapshot(id);
-      pollTimerRef.current = setInterval(() => {
-        void syncRunSnapshot(id);
-      }, 250);
-    },
-    [syncRunSnapshot],
-  );
+  function listenToRun(id: string, session: number) {
+    clearTimers();
+    stopStreamRef.current = streamEvents(`/api/runs/${id}/events?cursor=${eventCountRef.current}`, {
+      onMessage: (raw) => {
+        if (session !== sessionRef.current) return;
+        const { data: event } = JSON.parse(raw) as Envelope<TraceEvent>;
+        if (!event) return;
+        eventCountRef.current++;
+        setEvents((previous) => [...previous, event]);
+        if (event.node === "graph" && ["interrupted", "finished", "error"].includes(event.status)) {
+          pollRun(id, session);
+        }
+      },
+      onEnd: () => pollRun(id, session),
+      onError: () => pollRun(id, session),
+    });
+  }
 
-  const listenToRun = useCallback(
-    (id: string) => {
-      clearTimers();
-      stopStreamRef.current = streamEvents(`/api/runs/${id}/events`, {
-        onMessage: (raw) => {
-          const ev = JSON.parse(raw) as TraceEvent;
-          setEvents((prev) => [...prev, ev]);
-          if (ev.node === "graph" && ev.status === "interrupted") {
-            void syncRunSnapshot(id);
-          } else if (ev.node === "graph" && ev.status === "finished") {
-            void syncRunSnapshot(id);
-          } else if (ev.node === "graph" && ev.status === "error") {
-            setError(ev.error ?? "Audit run failed.");
-            setIsSubmitting(false);
-          }
-        },
-        onEnd: () => {
-          void syncRunSnapshot(id);
-        },
-        onError: () => {
-          startPollingFallback(id);
-        },
-      });
-    },
-    [clearTimers, startPollingFallback, syncRunSnapshot],
-  );
+  const effectivePrivacy = privacyMode || envPrivacyForced;
 
-  async function handleRunSample(sample: SampleCase) {
+  async function startRun(
+    submit: () => Promise<{ run_id: string; case_id: string }>,
+    accountLabel: string,
+  ) {
+    if (submittingRef.current) return;
+    const session = ++sessionRef.current;
     setError(null);
-    setIsSubmitting(true);
-    setEvents([]);
-    setRunState({});
-    setWaitingApproval(false);
-    setModalOpen(false);
-    setActiveCaseId(sample.id);
-    setActiveAccountLabel(`${sample.lender} ${sample.account_mask}`);
+    setSubmitting(true);
     try {
-      const res = await api<{ run_id: string; case_id: string }>(
-        "/api/runs",
-        postJson({ sample_id: sample.id, privacy_mode: privacyMode || envPrivacyForced }),
-      );
-      setRunId(res.run_id);
-      listenToRun(res.run_id);
+      const result = await submit();
+      if (session !== sessionRef.current) return;
+      setActiveCaseId(result.case_id);
+      setActiveAccountLabel(accountLabel);
+      setRunId(result.run_id);
+      listenToRun(result.run_id, session);
     } catch (e) {
+      if (session !== sessionRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
-      setIsSubmitting(false);
-      setActiveCaseId(null);
-      setActiveAccountLabel(null);
+      setSubmitting(false);
     }
   }
 
-  async function handleSubmitUpload(payload: {
+  function handleRunSample(sample: SampleCase) {
+    return startRun(
+      () => api("/api/runs", postJson({ sample_id: sample.id, privacy_mode: effectivePrivacy })),
+      `${sample.lender} ${sample.account_mask}`,
+    );
+  }
+
+  function handleSubmitUpload(payload: {
     reportPdf: File;
     nocPdf: File;
     disputeDate: string;
     ioReviewed: boolean;
   }) {
-    setError(null);
-    setIsSubmitting(true);
-    setEvents([]);
-    setRunState({});
-    setWaitingApproval(false);
-    setModalOpen(false);
-    setActiveCaseId("custom_upload");
-    setActiveAccountLabel(payload.reportPdf.name);
-    try {
-      const form = new FormData();
-      form.append("report_pdf", payload.reportPdf);
-      form.append("noc_pdf", payload.nocPdf);
-      form.append("dispute_date", payload.disputeDate);
-      form.append("io_reviewed", String(payload.ioReviewed));
-      form.append("privacy_mode", String(privacyMode || envPrivacyForced));
-      const res = await apiForm<{ run_id: string; case_id: string }>("/api/runs", form);
-      setRunId(res.run_id);
-      listenToRun(res.run_id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setIsSubmitting(false);
-      setActiveCaseId(null);
-      setActiveAccountLabel(null);
-    }
+    const form = new FormData();
+    form.append("report_pdf", payload.reportPdf);
+    form.append("noc_pdf", payload.nocPdf);
+    form.append("dispute_date", payload.disputeDate);
+    form.append("io_reviewed", String(payload.ioReviewed));
+    form.append("privacy_mode", String(effectivePrivacy));
+    return startRun(() => apiForm("/api/runs", form), "Uploaded documents");
   }
 
   async function handleConfirmApproval(payload: {
     consequentialLossInr: number;
     lossNote: string;
   }) {
-    if (!runId) return;
+    if (!runId || submittingRef.current) return;
+    const session = sessionRef.current;
     setError(null);
-    setIsSubmitting(true);
-    setModalOpen(false);
-    setWaitingApproval(false);
+    setSubmitting(true);
     try {
-      await api<{ run_id: string }>(
+      await api(
         `/api/runs/${runId}/resume`,
         postJson({
           approve: true,
@@ -235,15 +199,23 @@ export default function Home() {
           loss_note: payload.lossNote,
         }),
       );
-      startPollingFallback(runId);
+      if (session !== sessionRef.current) return;
+      setModalOpen(false);
+      setWaitingApproval(false);
+      listenToRun(runId, session);
     } catch (e) {
+      if (session !== sessionRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
-      setIsSubmitting(false);
+      setModalOpen(false);
+      setSubmitting(false);
     }
   }
 
+  const closeApproval = useCallback(() => setModalOpen(false), []);
+
   function handleReset() {
-    clearTimers();
+    invalidateRun();
+    eventCountRef.current = 0;
     setRunId(null);
     setActiveCaseId(null);
     setActiveAccountLabel(null);
@@ -251,7 +223,7 @@ export default function Home() {
     setRunState({});
     setWaitingApproval(false);
     setModalOpen(false);
-    setIsSubmitting(false);
+    setSubmitting(false);
     setError(null);
   }
 
@@ -265,6 +237,7 @@ export default function Home() {
         backendOnline={backendOnline}
         privacyMode={privacyMode}
         envPrivacyForced={envPrivacyForced}
+        privacyLocked={isSubmitting || hasActiveRun}
         onTogglePrivacy={setPrivacyMode}
         onNewAudit={handleReset}
       />
@@ -298,7 +271,7 @@ export default function Home() {
             penaltyInr={runState.penalty_inr ?? 0}
             disputeDate={runState.dispute_opened_date}
             refDate={runState.ref_date}
-            stage={runState.stage}
+            isAdmissible={runState.admissible_for_rbios}
             ioGateStatus={runState.io_gate_status}
             ioReviewed={runState.io_reviewed}
           />
@@ -320,11 +293,9 @@ export default function Home() {
                 <DiffCanvas
                   discrepancies={runState.discrepancies ?? []}
                   tradelines={runState.report_tradelines ?? []}
-                  nocRecords={runState.noc_records ?? []}
                 />
                 {runState.dossier_md && runId && (
                   <DossierPanel
-                    runId={runId}
                     caseId={runState.case_id ?? activeCaseId ?? "credit100"}
                     stage={runState.stage}
                     dossierMd={runState.dossier_md}
@@ -354,13 +325,14 @@ export default function Home() {
       </main>
 
       <ApprovalModal
+        key={runId}
         open={modalOpen}
         penaltyInr={runState.penalty_inr ?? 0}
         overdueDays={runState.overdue_days ?? 0}
         ioGateStatus={runState.io_gate_status ?? ""}
         ioReviewed={Boolean(runState.io_reviewed)}
         submitting={isSubmitting}
-        onClose={() => setModalOpen(false)}
+        onClose={closeApproval}
         onConfirm={handleConfirmApproval}
       />
     </div>

@@ -1,9 +1,11 @@
 """Unit tests for PDF extraction and schema-validated document parsing."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
+from app.services import llm
 from app.services.extract import PdfExtractionError, extract_pdf_text, parse_case_documents
 from tests.conftest import timeout_error
 
@@ -105,22 +107,47 @@ def test_parse_case_documents_falls_back_on_tier_timeout_and_retries_schema(llm_
             ],
         }
     )
-    llm_mock.behaviour["gemini"] = timeout_error()
-    llm_mock.behaviour["groq"] = valid_payload
+    llm_mock.behaviour["groq"] = timeout_error()
+    llm_mock.behaviour["gemini"] = valid_payload
     parsed = parse_case_documents("CIBIL Written-Off 42800", "NOC Closed 0")
-    assert parsed.tier_used == "groq"
-    assert llm_mock.calls == ["gemini", "groq"]
+    assert parsed.tier_used == "gemini"
+    assert llm_mock.calls == ["groq", "gemini"]
 
 
 def test_parse_case_documents_privacy_mode_uses_local_only(llm_mock, monkeypatch):
     monkeypatch.setenv("PRIVACY_MODE", "1")
-    valid_payload = json.dumps(
-        {
-            "report_tradelines": [],
-            "noc_records": [],
-        }
+    row = {
+        "lender": "HDFC Bank",
+        "account_mask": "XXXX4821",
+        "status": "Closed",
+        "balance_inr": 0,
+    }
+    llm_mock.behaviour["local"] = json.dumps(
+        {"report_tradelines": [{**row, "bureau": "CIBIL"}], "noc_records": [row]}
     )
-    llm_mock.behaviour["local"] = valid_payload
     parsed = parse_case_documents("Report text", "NOC text")
     assert parsed.tier_used == "local"
     assert llm_mock.calls == ["local"]
+
+
+def test_extraction_retries_when_a_reported_bureau_is_missing(monkeypatch):
+    row = {"lender": "HDFC Bank", "account_mask": "XXXX4821", "status": "Closed", "balance_inr": 0}
+    payload = {"report_tradelines": [{**row, "bureau": "CIBIL / Experian"}], "noc_records": [row]}
+    first = llm.LLMResult(json.dumps(payload), "local", "test", 1)
+    payload["report_tradelines"] = [{**row, "bureau": "CIBIL"}, {**row, "bureau": "Experian"}]
+    replies = iter((first, replace(first, text=json.dumps(payload))))
+
+    def complete(messages, **kwargs):
+        content = messages[-1]["content"]
+        assert "451299004821" not in content
+        assert "XXXX4821" in content and "₹42,800" in content
+        assert kwargs["tiers"] == ("local",)
+        return next(replies)
+
+    monkeypatch.setattr(llm, "chat", complete)
+    out = parse_case_documents(
+        "Bureau: CIBIL | Balance: ₹42,800 | Account: 451299004821\nBureau: Experian",
+        "Account: 451299004821",
+        privacy_mode=True,
+    )
+    assert [row.bureau for row in out.report_tradelines] == ["CIBIL", "Experian"]

@@ -146,6 +146,7 @@ export default function TracePanel({
             </p>
             <button
               type="button"
+              id="open-approval"
               onClick={onOpenApproval}
               className="w-full rounded-md bg-amber-800 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >

@@ -4,19 +4,29 @@ from __future__ import annotations
 
 import re
 
-_PAN_RE = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b")
+_PAN_RE = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b", re.IGNORECASE)
 _AADHAAR_LABELED_RE = re.compile(
-    r"(?i)(\b(?:aadhaar|aadhar|uid)\s*(?:no\.?|number|#)?\s*[:#-]?\s*)(\d{4}[\s-]?\d{4}[\s-]?\d{4})\b"
+    r"(?i)(\b(?:aadhaar|aadhar|uid(?:ai)?)\b[ \t]*(?:no\.?|number)?[ \t]*[:#-]?[ \t]*)"
+    r"(\d{4}[ \t-]?\d{4}[ \t-]?\d{4})(?![\w-])"
 )
-_AADHAAR_SPACED_RE = re.compile(r"(?<!\d)\d{4}[\s-]\d{4}[\s-]\d{4}(?!\d)")
+_AADHAAR_SPACED_RE = re.compile(r"(?<![\w-])\d{4}[ \t-]\d{4}[ \t-]\d{4}(?![\w-])")
 _ACCOUNT_LABELED_RE = re.compile(
-    r"(?i)(\b(?:loan\s+account|credit\s+card|bank\s+account|a/c|acct|account|loan|card|utr)"
-    r"\s*(?:no\.?|number|#)?\s*[:#-]?\s*)([A-Z0-9-]{6,22})"
+    r"(?i)(\b(?:loan\s+account|card\s+account|credit\s+card|bank\s+account|a/c|acct|"
+    r"account|loan|card|utr)\b[ \t]*(?:(?:number|no\.?)\b[ \t]*\.?)?"
+    r"[ \t]*[:#-]?[ \t]*)"
+    r"(\d{4}(?:[ \t]\d{3,6}){2,3}(?!\w)|[A-Z0-9-]{6,26})(?![\w-])"
 )
-_BARE_ACCOUNT_RE = re.compile(r"(?<!\d)(\d{9,18})(?!\d)")
+_IFSC_RE = re.compile(r"[A-Z]{4}0[A-Z0-9]{6}", re.IGNORECASE)
+_ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_BARE_ACCOUNT_RE = re.compile(
+    r"(?P<amount>(?:₹|\b(?:INR|Rs\.?)\b\.?)\s*\d[\d,]*(?:\.\d+)?)"
+    r"|(?P<account>(?<![\w.,])\d{9,18}(?!\w|[.,]\d))",
+    re.IGNORECASE,
+)
 
 
-def _mask_account_token(token: str) -> str:
+def mask_account_token(token: str) -> str:
+    """Preserve the last four characters of an account identifier."""
     cleaned = re.sub(r"[^A-Za-z0-9]", "", token)
     if len(cleaned) <= 4:
         return token
@@ -41,22 +51,29 @@ def mask_pii(text: str) -> tuple[str, dict[str, int]]:
 
     def sub_labeled_account(match: re.Match[str]) -> str:
         prefix, raw = match.group(1), match.group(2)
-        if not any(ch.isdigit() for ch in raw):
+        if (
+            raw.upper().startswith("XXXX")
+            or _IFSC_RE.fullmatch(raw)
+            or _ISO_DATE_RE.fullmatch(raw)
+            or sum(ch.isdigit() for ch in raw) < 6
+        ):
             return match.group(0)
-        masked = _mask_account_token(raw)
+        masked = mask_account_token(raw)
         if masked != raw:
             counts["account"] += 1
         return f"{prefix}{masked}"
 
     def sub_bare_account(match: re.Match[str]) -> str:
-        raw = match.group(1)
+        raw = match.group("account")
+        if raw is None:
+            return match.group(0)
         counts["account"] += 1
-        return _mask_account_token(raw)
+        return mask_account_token(raw)
 
     masked = _PAN_RE.sub(sub_pan, text)
     masked = _AADHAAR_LABELED_RE.sub(sub_aadhaar_labeled, masked)
-    masked = _AADHAAR_SPACED_RE.sub(sub_aadhaar_spaced, masked)
     masked = _ACCOUNT_LABELED_RE.sub(sub_labeled_account, masked)
+    masked = _AADHAAR_SPACED_RE.sub(sub_aadhaar_spaced, masked)
     masked = _BARE_ACCOUNT_RE.sub(sub_bare_account, masked)
     return masked, counts
 

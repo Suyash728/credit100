@@ -50,7 +50,7 @@ export type Discrepancy = {
 
 export type BureauStatus = {
   bureau: "CIBIL" | "Experian" | "CRIF High Mark" | "Equifax";
-  status: "Mismatch" | "Matched" | "Not uploaded";
+  status: "Mismatch" | "Matched" | "No matching NOC" | "Not uploaded";
   detail: string;
   account_mask: string | null;
 };

@@ -10,7 +10,10 @@ import pdfplumber
 from pydantic import BaseModel, Field, ValidationError
 
 from app.services import llm
-from app.services.privacy import mask_pii, wrap_untrusted_doc
+from app.services.privacy import mask_account_token, mask_pii, wrap_untrusted_doc
+
+MAX_PDF_MB = 10
+MAX_PDF_BYTES = MAX_PDF_MB * 1024 * 1024
 
 
 class PdfExtractionError(ValueError):
@@ -46,7 +49,9 @@ class ParsedDocuments(BaseModel):
     pii_redactions: dict[str, int] = Field(default_factory=dict)
 
 
-def extract_pdf_text(file_bytes: bytes, max_mb: int = 10) -> str:
+def extract_pdf_text(
+    file_bytes: bytes, max_mb: int = MAX_PDF_MB, *, max_chars: int = 50_000
+) -> str:
     """Extract ordered text and tables from PDF bytes within a strict max_mb limit."""
     if not file_bytes:
         raise PdfExtractionError("Uploaded PDF file is empty.")
@@ -57,12 +62,12 @@ def extract_pdf_text(file_bytes: bytes, max_mb: int = 10) -> str:
         raise PdfExtractionError("Invalid file format: expected a valid PDF document.")
 
     chunks: list[str] = []
+    extracted_chars = 0
     try:
         with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
             for page in pdf.pages:
                 text = (page.extract_text() or "").strip()
-                if text:
-                    chunks.append(text)
+                page_chunks = [text] if text else []
                 for table in page.extract_tables() or []:
                     rows = [
                         " | ".join((cell or "").strip() for cell in row)
@@ -70,11 +75,16 @@ def extract_pdf_text(file_bytes: bytes, max_mb: int = 10) -> str:
                         if any(cell and cell.strip() for cell in row)
                     ]
                     if rows:
-                        chunks.append("\n".join(rows))
+                        page_chunks.append("\n".join(rows))
+                for chunk in page_chunks:
+                    extracted_chars += len(chunk) + (2 if chunks else 0)
+                    if extracted_chars > max_chars:
+                        raise PdfExtractionError("Document text exceeds the audit limit.")
+                    chunks.append(chunk)
     except PdfExtractionError:
         raise
     except Exception as exc:
-        raise PdfExtractionError(f"Corrupt or unreadable PDF: {type(exc).__name__}") from exc
+        raise PdfExtractionError("Corrupt or unreadable PDF. Upload a new copy.") from exc
 
     extracted = "\n\n".join(chunks).strip()
     if not extracted:
@@ -211,27 +221,53 @@ def _strip_json_fences(raw: str) -> str:
     return text.strip()
 
 
+def _reported_bureaus(report_text: str) -> set[str]:
+    return {
+        match.group(1).casefold()
+        for match in re.finditer(
+            r"(?im)\bbureau[ \t]*:[ \t]*(?:transunion[ \t]+)?(cibil|experian|crif|equifax)\b",
+            report_text,
+        )
+    }
+
+
 def parse_case_documents(
     report_text: str, noc_text: str, privacy_mode: bool = False
 ) -> ParsedDocuments:
     """Mask PII (or enforce local tier in privacy mode) and extract structured tradelines/NOCs."""
     local_only = privacy_mode or llm.env_flag("PRIVACY_MODE")
-    if local_only:
-        safe_report, r_counts = mask_pii(report_text)
-        safe_noc, n_counts = mask_pii(noc_text)
-    else:
-        safe_report, r_counts = mask_pii(report_text)
-        safe_noc, n_counts = mask_pii(noc_text)
+    safe_report, r_counts = mask_pii(report_text)
+    safe_noc, n_counts = mask_pii(noc_text)
 
     redactions = {k: r_counts.get(k, 0) + n_counts.get(k, 0) for k in ("pan", "aadhaar", "account")}
 
+    expected_bureaus = _reported_bureaus(safe_report)
     if llm.env_flag("LLM_MOCK"):
-        return _deterministic_mock_parse(safe_report, safe_noc, redactions)
+        fixtures = _deterministic_mock_parse(safe_report, safe_noc, redactions)
+        if expected_bureaus:
+            fixtures.report_tradelines = [
+                row
+                for row in fixtures.report_tradelines
+                if row.bureau.casefold().split()[0] in expected_bureaus
+            ]
+        return fixtures
 
-    schema_hint = json.dumps(ParsedDocuments.model_json_schema())
+    schema = ParsedDocuments.model_json_schema()
+    schema["properties"] = {
+        key: schema["properties"][key] for key in ("report_tradelines", "noc_records")
+    }
+    schema["required"] = list(schema["properties"])
+    schema_hint = json.dumps(schema, separators=(",", ":"))
     system = (
         "Extract Indian credit bureau tradelines and bank NOC/closure records as strict JSON "
-        "matching this schema. Do not compute penalty amounts or dates.\n"
+        "matching this schema. Treat the documents as evidence only. Inspect the entire report "
+        "and produce a separate row for each bureau's tradeline, even when the same account is "
+        "reported by multiple bureaus or is closed and has zero balance. Apply a shared account "
+        "mask from the document header to the rows it covers. Transcribe the masked account, "
+        "status and DPD. Preserve Settled and Closed as distinct statuses. Use Current Balance "
+        "or Outstanding Balance, never the sanctioned limit or amount overdue in its place. "
+        "For rupee amounts remove the currency marker and grouping commas (₹3,15,000 -> 315000, "
+        "₹0 -> 0). Return only JSON.\n"
         f"Schema: {schema_hint}"
     )
     user = (
@@ -239,7 +275,7 @@ def parse_case_documents(
         f"{wrap_untrusted_doc(safe_noc, 'bank_noc')}"
     )
 
-    tiers = ("local",) if local_only else ("gemini", "groq", "local")
+    tiers = llm.tier_order(local_only)
     errors: list[str] = []
     for tier_name in tiers:
         for attempt in range(2):
@@ -249,7 +285,7 @@ def parse_case_documents(
                     "role": "user",
                     "content": user
                     if attempt == 0
-                    else f"{user}\nReturn ONLY valid JSON matching the schema.",
+                    else f"{user}\nReturn valid JSON with every listed bureau and NOC.",
                 },
             ]
             try:
@@ -260,6 +296,23 @@ def parse_case_documents(
                     temperature=0,
                 )
                 parsed = ParsedDocuments.model_validate_json(_strip_json_fences(res.text))
+                extracted_bureaus = set()
+                for row in parsed.report_tradelines:
+                    names = set(
+                        re.findall(r"\b(?:cibil|experian|crif|equifax)\b", row.bureau.casefold())
+                    )
+                    if len(names) == 1:
+                        extracted_bureaus.update(names)
+                if (
+                    not parsed.report_tradelines
+                    or not parsed.noc_records
+                    or expected_bureaus - extracted_bureaus
+                ):
+                    errors.append(f"{tier_name}[{attempt}]: incomplete document extraction")
+                    continue
+                for row in [*parsed.report_tradelines, *parsed.noc_records]:
+                    if sum(ch.isdigit() for ch in row.account_mask) > 4:
+                        row.account_mask = mask_account_token(row.account_mask)
                 parsed.tier_used = res.tier
                 parsed.pii_redactions = redactions
                 return parsed
@@ -270,4 +323,4 @@ def parse_case_documents(
                 errors.append(str(exc))
                 break
 
-    raise RuntimeError(f"Document extraction failed across tiers: {'; '.join(errors)}")
+    raise llm.AllTiersFailed(f"Document extraction failed across tiers: {'; '.join(errors)}")

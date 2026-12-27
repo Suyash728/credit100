@@ -21,6 +21,8 @@ export default defineConfig({
       url: `${API_URL}/health`,
       env: {
         LLM_MOCK: "1",
+        PRIVACY_MODE: "0",
+        PYTHON_DOTENV_DISABLED: "1",
         CORS_ORIGINS: UI_URL,
         RATE_LIMIT: "1000/minute",
       },
@@ -28,7 +30,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: CI ? `npm run build && npx next start -p ${UI_PORT}` : `npx next dev -p ${UI_PORT}`,
+      command: `npm run build && npx next start -p ${UI_PORT}`,
       url: UI_URL,
       env: { NEXT_PUBLIC_API_URL: API_URL },
       reuseExistingServer: false,

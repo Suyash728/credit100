@@ -1,13 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState, type KeyboardEvent } from "react";
 import { Check, ClipboardList, Copy, Download, ExternalLink } from "lucide-react";
 import CmsWalkthrough from "@/components/CmsWalkthrough";
-import { API } from "@/lib/api";
 import type { Citation, Discrepancy, ResolvedContacts } from "@/lib/types";
 
 type DossierPanelProps = {
-  runId: string;
   caseId: string;
   stage?: "stage_1_day0" | "stage_2_overdue";
   dossierMd: string;
@@ -25,7 +23,6 @@ type DossierPanelProps = {
 };
 
 export default function DossierPanel({
-  runId,
   caseId,
   stage,
   dossierMd,
@@ -41,21 +38,28 @@ export default function DossierPanel({
   discrepancies,
   resolvedContacts,
 }: DossierPanelProps) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"dossier" | "rti" | null>(null);
+  const [copyError, setCopyError] = useState(false);
   const [copiedChannel, setCopiedChannel] = useState<string | null>(null);
   const [cmsOpen, setCmsOpen] = useState(false);
+  const closeCms = useCallback(() => setCmsOpen(false), []);
   const [activeTab, setActiveTab] = useState<"dossier" | "rti">("dossier");
   const isStage1 = stage === "stage_1_day0";
   const showRtiTab = Boolean(rtiAnnexureMd);
+  const tabs = [
+    { id: "dossier", name: "Statutory Dossier", text: dossierMd },
+    { id: "rti", name: "PSU Bank RTI Annexure", text: rtiAnnexureMd },
+  ] as const;
   const displayedText = activeTab === "rti" && rtiAnnexureMd ? rtiAnnexureMd : dossierMd;
 
   async function handleCopy() {
+    setCopyError(false);
     try {
       await navigator.clipboard.writeText(displayedText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopied(activeTab);
+      setTimeout(() => setCopied((current) => (current === activeTab ? null : current)), 2000);
     } catch {
-      setCopied(false);
+      setCopyError(true);
     }
   }
 
@@ -70,13 +74,30 @@ export default function DossierPanel({
   }
 
   function handleDownload() {
-    const url = `${API}/api/runs/${runId}/export?format=md`;
+    const url = URL.createObjectURL(
+      new Blob([displayedText], { type: "text/markdown;charset=utf-8" }),
+    );
     const link = document.createElement("a");
+    const suffix = activeTab === "rti" ? "-rti-annexure" : "";
     link.href = url;
-    link.download = `credit100-${caseId}.md`;
-    document.body.appendChild(link);
+    link.download = `credit100-${caseId}${suffix}.md`;
     link.click();
-    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next =
+      event.key === "Home"
+        ? "dossier"
+        : event.key === "End"
+          ? "rti"
+          : activeTab === "rti"
+            ? "dossier"
+            : "rti";
+    setActiveTab(next);
+    event.currentTarget.parentElement?.querySelector<HTMLElement>(`#tab-${next}`)?.focus();
   }
 
   return (
@@ -114,12 +135,20 @@ export default function DossierPanel({
             onClick={handleCopy}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {copied ? (
+            {copied === activeTab ? (
               <Check className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
             ) : (
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{copied ? "Copied" : "Copy CMS Summary"}</span>
+            <span>
+              {copied === activeTab
+                ? "Copied"
+                : activeTab === "rti"
+                  ? "Copy RTI Annexure"
+                  : isStage1
+                    ? "Copy Notice"
+                    : "Copy CMS Summary"}
+            </span>
           </button>
           <button
             type="button"
@@ -135,7 +164,7 @@ export default function DossierPanel({
       {!isStage1 && (
         <div className="grid grid-cols-3 gap-3 rounded-md border border-border bg-muted/40 p-3.5 font-mono text-xs tabular-nums">
           <div>
-            <div className="text-slate-600">Statutory Penalty</div>
+            <div className="text-slate-600">Statutory Delay Compensation</div>
             <div className="mt-0.5 text-sm font-bold text-foreground">
               ₹{penaltyInr.toLocaleString("en-IN")}
             </div>
@@ -195,7 +224,7 @@ export default function DossierPanel({
           <div className="rounded-md border border-border bg-background p-3.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-foreground">
-                CIC Internal Ombudsman · {resolvedContacts.bureau.full_name}
+                CIC Grievance · {resolvedContacts.bureau.full_name}
               </span>
               <button
                 type="button"
@@ -246,54 +275,59 @@ export default function DossierPanel({
         </div>
       )}
 
+      {copyError && (
+        <p role="alert" className="text-sm text-rose-800">
+          Clipboard unavailable. Select the document text to copy it.
+        </p>
+      )}
+
       {showRtiTab && (
         <div
           role="tablist"
           aria-label="Dossier document sections"
           className="flex items-center gap-2 border-b border-border pb-2"
         >
-          <button
-            type="button"
-            role="tab"
-            id="tab-statutory-dossier"
-            aria-selected={activeTab === "dossier"}
-            onClick={() => setActiveTab("dossier")}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === "dossier"
-                ? "bg-teal-700 text-white"
-                : "border border-border bg-card text-foreground hover:bg-muted"
-            }`}
-          >
-            Statutory Dossier
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-psu-rti"
-            aria-selected={activeTab === "rti"}
-            onClick={() => setActiveTab("rti")}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === "rti"
-                ? "bg-teal-700 text-white"
-                : "border border-border bg-card text-foreground hover:bg-muted"
-            }`}
-          >
-            PSU Bank RTI Annexure
-          </button>
+          {tabs.map(({ id, name }) => (
+            <button
+              key={id}
+              role="tab"
+              type="button"
+              id={`tab-${id}`}
+              aria-controls={`panel-${id}`}
+              aria-selected={activeTab === id}
+              tabIndex={activeTab === id ? 0 : -1}
+              onClick={() => setActiveTab(id)}
+              onKeyDown={handleTabKey}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                activeTab === id
+                  ? "bg-teal-700 text-white"
+                  : "border border-border bg-card text-foreground hover:bg-muted"
+              }`}
+            >
+              {name}
+            </button>
+          ))}
         </div>
       )}
 
-      <pre
-        role="tabpanel"
-        aria-labelledby={showRtiTab && activeTab === "rti" ? "tab-psu-rti" : "dossier-title"}
-        className="whitespace-pre-wrap rounded-md border border-border bg-background p-4 font-mono text-xs leading-relaxed text-foreground"
-      >
-        {displayedText}
-      </pre>
+      {tabs
+        .filter(({ text }) => Boolean(text))
+        .map(({ id, text }) => (
+          <pre
+            key={id}
+            id={`panel-${id}`}
+            role="tabpanel"
+            aria-labelledby={showRtiTab ? `tab-${id}` : "dossier-title"}
+            hidden={activeTab !== id}
+            className="whitespace-pre-wrap break-words rounded-md border border-border bg-background p-4 font-mono text-xs leading-relaxed text-foreground"
+          >
+            {text}
+          </pre>
+        ))}
 
       <CmsWalkthrough
         open={cmsOpen}
-        onClose={() => setCmsOpen(false)}
+        onClose={closeCms}
         caseId={caseId}
         disputeDate={disputeDate}
         daysElapsed={daysElapsed}

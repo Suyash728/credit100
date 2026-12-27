@@ -37,10 +37,11 @@ Autonomous statutory credit dispute auditor for Indian borrowers. Compares credi
 
 ## Quality Evidence
 
-- **Backend tests (`pytest`):** 59 passed, **92.12%** line coverage (`COV_MIN=75`), `ruff` & `bandit` clean, `pip-audit` clean (1 unfixed transitive `pillow` `ImageMath` CVE ignored)
-- **Frontend tests:** `eslint`, `prettier`, `tsc --noEmit`, `npm audit`, and 15 Vitest tests passed; Playwright E2E + `@axe-core/playwright` WCAG 2.2 AA scan passed (0 serious/critical violations)
-- **Lighthouse (production Next.js build):** Performance **97**, Accessibility **100**, Best Practices **96**
-- **End-to-end smoke check (`scripts/smoke_demo.sh`):** Passed (`rbios_dossier_ready`)
+- `bash scripts/ci-local.sh` passed on Python 3.12 and Next.js 16.5.3. Pytest passed **75 tests** with **93.31%** backend line coverage against the **75%** minimum. Ruff, Bandit and Gitleaks passed.
+- ESLint, Prettier, TypeScript and the production build passed. Vitest passed **17 tests** with **61.07%** frontend line coverage. Playwright passed **3** browser scenarios with **0 serious or critical** axe WCAG 2.2 AA findings across 10 scans.
+- `npm audit` reported zero vulnerabilities. `pip-audit` reported zero findings with the existing [Pillow ImageMath advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) exception. Credit100 does not use ImageMath.
+- Lighthouse on a fresh production build scored **100 Performance**, **100 Accessibility** and **96 Best Practices**.
+- Both smoke commands completed with `rbios_dossier_ready`. Live vLLM extraction and drafting passed for all three sample cases and a multipart PDF pair. The default routing run also completed through vLLM fallback. Live Groq and Gemini verification requires provider credentials.
 
 ## License
 

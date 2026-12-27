@@ -9,6 +9,7 @@ type TopBarProps = {
   backendOnline: boolean | null;
   privacyMode: boolean;
   envPrivacyForced: boolean;
+  privacyLocked: boolean;
   onTogglePrivacy: (next: boolean) => void;
   onNewAudit: () => void;
 };
@@ -19,6 +20,7 @@ export default function TopBar({
   backendOnline,
   privacyMode,
   envPrivacyForced,
+  privacyLocked,
   onTogglePrivacy,
   onNewAudit,
 }: TopBarProps) {
@@ -28,7 +30,7 @@ export default function TopBar({
     : "Ready for Audit";
 
   return (
-    <header className="h-14 w-full border-b border-border bg-card px-6">
+    <header className="sticky top-0 z-40 h-14 w-full border-b border-border bg-card px-6">
       <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex items-center gap-2">
@@ -38,11 +40,11 @@ export default function TopBar({
             <span className="text-base font-bold tracking-tight text-foreground">Credit100</span>
           </div>
           <span className="h-4 w-px bg-border" aria-hidden="true" />
-          <span className="truncate text-sm font-medium text-slate-600">
+          <span className="shrink-0 text-sm font-medium text-slate-600">
             Statutory Credit Dispute Auditor
           </span>
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium ${
+            className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium ${
               hasCase
                 ? "border-border bg-muted text-foreground"
                 : "border-border bg-muted/60 text-slate-600"
@@ -59,6 +61,7 @@ export default function TopBar({
           <PrivacyBadge
             privacyMode={privacyMode}
             envPrivacyForced={envPrivacyForced}
+            locked={privacyLocked}
             onToggle={onTogglePrivacy}
           />
           <div
@@ -85,6 +88,7 @@ export default function TopBar({
           </div>
           <button
             type="button"
+            id="new-audit"
             disabled={!hasCase}
             onClick={onNewAudit}
             className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${

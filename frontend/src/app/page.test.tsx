@@ -20,7 +20,7 @@ const SAMPLES = [
   },
 ];
 
-function mockHealthAndSamples() {
+function mockHealthAndSamples(privacy = false) {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async (input: string) => {
@@ -30,7 +30,7 @@ function mockHealthAndSamples() {
           ok: true,
           json: async () => ({
             success: true,
-            data: { status: "up", privacy_mode: false, mock_mode: true },
+            data: { status: "up", privacy_mode: privacy, mock_mode: true },
             error: null,
           }),
         };
@@ -67,6 +67,16 @@ describe("Credit100 Studio Page", () => {
     expect(screen.getByRole("complementary", { name: "Agent trace" })).toHaveTextContent(
       "ingest_and_mask",
     );
+  });
+
+  it("distinguishes server-enforced privacy from the user preference", async () => {
+    mockHealthAndSamples(true);
+    render(<Home />);
+    await screen.findByText("Backend Online");
+    const badge = screen.getByRole("switch", { name: "Privacy Mode" });
+    expect(badge).toBeChecked();
+    expect(badge).toBeDisabled();
+    expect(badge).toHaveTextContent("Local GPU (Server)");
   });
 
   it("validates missing PDFs inline without crashing", async () => {

@@ -16,6 +16,7 @@ RBIOS_HARASSMENT_CAP_INR = 300_000
 class StatutoryLedger(BaseModel):
     dispute_date: date | None
     ref_date: date
+    days_remaining: int
     days_elapsed: int
     overdue_days: int
     penalty_inr: int
@@ -47,6 +48,7 @@ def compute_statutory_ledger(
         return StatutoryLedger(
             dispute_date=None,
             ref_date=ref_date,
+            days_remaining=STATUTORY_WINDOW_DAYS,
             days_elapsed=0,
             overdue_days=0,
             penalty_inr=0,
@@ -74,6 +76,7 @@ def compute_statutory_ledger(
         return StatutoryLedger(
             dispute_date=dispute_date,
             ref_date=ref_date,
+            days_remaining=remaining,
             days_elapsed=days_elapsed,
             overdue_days=0,
             penalty_inr=0,
@@ -99,6 +102,7 @@ def compute_statutory_ledger(
     return StatutoryLedger(
         dispute_date=dispute_date,
         ref_date=ref_date,
+        days_remaining=0,
         days_elapsed=days_elapsed,
         overdue_days=overdue_days,
         penalty_inr=penalty_inr,

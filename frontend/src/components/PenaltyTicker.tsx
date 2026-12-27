@@ -8,7 +8,7 @@ type PenaltyTickerProps = {
   penaltyInr: number;
   disputeDate?: string | null;
   refDate?: string;
-  stage?: "stage_1_day0" | "stage_2_overdue";
+  isAdmissible?: boolean;
   ioGateStatus?: string;
   ioReviewed?: boolean;
 };
@@ -19,11 +19,11 @@ export default function PenaltyTicker({
   penaltyInr,
   disputeDate,
   refDate,
-  stage,
+  isAdmissible = false,
   ioGateStatus,
   ioReviewed,
 }: PenaltyTickerProps) {
-  const isOverdue = stage === "stage_2_overdue" || daysElapsed >= 30;
+  const isOverdue = overdueDays > 0;
   const pct = Math.min(100, Math.round((daysElapsed / Math.max(daysElapsed, 45)) * 100));
   const deadlinePct = Math.min(100, Math.round((30 / Math.max(daysElapsed, 45)) * 100));
 
@@ -44,28 +44,41 @@ export default function PenaltyTicker({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-xs font-semibold text-amber-900">
-                Within 30-Day Statutory Window
+                {isAdmissible ? "Day 30 Deadline Reached" : "Within 30-Day Statutory Window"}
               </span>
             )}
           </div>
 
           <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-zinc-200">
             <div
-              className={`h-full transition-all ${isOverdue ? "bg-rose-700" : "bg-teal-700"}`}
-              style={{ width: `${pct}%` }}
+              className="h-full bg-teal-700"
+              style={{ width: `${Math.min(pct, deadlinePct)}%` }}
             />
+            {isOverdue && (
+              <div
+                className="absolute inset-y-0 bg-rose-700"
+                style={{ left: `${deadlinePct}%`, right: `${100 - pct}%` }}
+              />
+            )}
             <div
-              className="absolute top-0 h-full w-0.5 bg-slate-900"
+              data-testid="deadline-tick"
+              className="absolute top-0 h-full w-0.5 -translate-x-1/2 bg-slate-900"
               style={{ left: `${deadlinePct}%` }}
               title="Day 30 Statutory Deadline"
             />
           </div>
 
-          <div className="flex items-center justify-between font-mono text-xs text-slate-600 tabular-nums">
+          <div className="relative flex items-center justify-between font-mono text-xs text-slate-600 tabular-nums">
             <span>Day 0 ({disputeDate ?? "Pending"})</span>
-            <span className="font-semibold text-teal-800">Day 30 Statutory Deadline</span>
+            <span
+              data-testid="deadline-label"
+              className="absolute -translate-x-1/2 whitespace-nowrap font-semibold text-teal-800"
+              style={{ left: `${deadlinePct}%` }}
+            >
+              Day 30 Deadline
+            </span>
             <span className={isOverdue ? "font-semibold text-rose-700" : "text-slate-600"}>
-              Day {daysElapsed} Audit ({refDate ?? "Today"})
+              {daysElapsed > 0 ? `Day ${daysElapsed} Audit` : "Audit Date"} ({refDate ?? "Today"})
             </span>
           </div>
         </div>
@@ -88,7 +101,9 @@ export default function PenaltyTicker({
             </div>
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-600">Statutory Penalty (@ ₹100/day)</div>
+            <div className="text-xs font-medium text-slate-600">
+              Delay Compensation (@ ₹100/day)
+            </div>
             <div
               data-testid="penalty-amount"
               className={`mt-0.5 font-mono text-2xl font-bold tabular-nums ${
@@ -102,13 +117,13 @@ export default function PenaltyTicker({
           <div className="flex flex-col items-end gap-1.5">
             <span
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${
-                isOverdue
+                isAdmissible
                   ? "border-teal-200 bg-teal-50 text-teal-900"
                   : "border-amber-200 bg-amber-50 text-amber-900"
               }`}
             >
               <Scale className="h-3.5 w-3.5" aria-hidden="true" />
-              {isOverdue ? "RB-IOS 2026 Admissible" : "Day-0 Notice Only"}
+              {isAdmissible ? "RB-IOS 2026 Admissible" : "Day-0 Notice Only"}
             </span>
             {ioGateStatus && (
               <span className="inline-flex items-center gap-1 text-xs text-slate-600">

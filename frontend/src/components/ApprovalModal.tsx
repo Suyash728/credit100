@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 
 const MAX_CONSEQUENTIAL_LOSS = 3_000_000;
 
@@ -26,23 +27,11 @@ export default function ApprovalModal({
   onClose,
   onConfirm,
 }: ApprovalModalProps) {
-  const [lossInput, setLossInput] = useState("125000");
-  const [lossNote, setLossNote] = useState(
-    "Home loan application delayed due to erroneous Written-Off status on closed account.",
-  );
+  const [lossInput, setLossInput] = useState("0");
+  const [lossNote, setLossNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(open, dialogRef, onClose, "#open-approval");
 
   if (!open) return null;
 
@@ -65,14 +54,15 @@ export default function ApprovalModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"
+      className="fixed inset-x-0 bottom-0 top-14 z-50 flex items-center justify-center bg-slate-950/40 p-4"
       role="presentation"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="approval-modal-title"
-        className="w-full max-w-[540px] rounded-lg border border-border bg-card p-6"
+        className="max-h-full w-full max-w-[540px] overflow-y-auto rounded-lg border border-border bg-card p-6"
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id="approval-modal-title" className="text-lg font-bold text-foreground">
@@ -90,7 +80,7 @@ export default function ApprovalModal({
 
         <div className="mt-4 space-y-2 rounded-md border border-border bg-muted/40 p-3.5 text-sm">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-slate-600">Statutory Penalty (Locked):</span>
+            <span className="text-slate-600">Statutory Delay Compensation</span>
             <span className="font-mono font-semibold text-foreground tabular-nums">
               ₹{penaltyInr.toLocaleString("en-IN")} ({overdueDays} days @ ₹100/day)
             </span>
@@ -116,7 +106,9 @@ export default function ApprovalModal({
               Documented Consequential Loss (₹)
             </label>
             <input
-              ref={inputRef}
+              data-initial-focus
+              aria-describedby="consequential-loss-cap"
+              aria-invalid={Boolean(error)}
               id="consequential-loss-input"
               type="number"
               min={0}
@@ -128,8 +120,8 @@ export default function ApprovalModal({
               }}
               className="h-10 w-full rounded-md border border-input bg-card px-3 font-mono text-sm text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-            <p className="mt-1 font-mono text-xs text-slate-600">
-              RB-IOS 2026 consequential loss cap: ₹30,00,000; harassment cap: ₹3,00,000
+            <p id="consequential-loss-cap" className="mt-1 font-mono text-xs text-slate-600">
+              RB-IOS 2026 caps consequential loss at ₹30,00,000 and harassment awards at ₹3,00,000.
             </p>
           </div>
 

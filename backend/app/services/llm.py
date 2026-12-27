@@ -148,7 +148,7 @@ def chat(
         last = str(messages[-1].get("content", "")) if messages else ""
         return LLMResult(f"[mock] {last[:80]}", "mock", "mock", 0)
 
-    order = tiers or tier_order(privacy_mode)
+    order = ("local",) if privacy_mode or env_flag("PRIVACY_MODE") else tiers or tier_order()
     ttl = float(os.environ.get("LLM_CACHE_TTL", "300"))
     key = _cache_key(messages, order, model, kwargs) if ttl > 0 else ""
     if key and (hit := _cache_get(key)) is not None:
@@ -173,7 +173,7 @@ def chat(
                 model=model or t.model, messages=messages, **call_kwargs
             )
         except OpenAIError as exc:
-            errors.append(f"{name}: {type(exc).__name__}: {exc}"[:200])
+            errors.append(f"{name}: {type(exc).__name__}")
             continue
         msg = resp.choices[0].message
         result = LLMResult(
